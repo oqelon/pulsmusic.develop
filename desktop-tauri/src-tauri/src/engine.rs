@@ -42,6 +42,10 @@ const AHEAD: f64 = 0.75;
 const RING_SEC: usize = 3;
 /// Плавность громкости: смена громкости, пауза, старт и перемотка — без щелчков (секунд).
 const RAMP: f32 = 0.006;
+/// затухание старого звука перед сменой трека и перемоткой (без него обрыв посреди волны даёт щелчок)
+const CUT_FADE: f32 = 0.010;
+/// сглаживание громкости: шаги ползунка (раз в 20 мс) не должны быть слышны ступеньками
+const VOL_TAU: f32 = 0.020;
 const TAP: usize = 4096;
 
 fn f32_get(a: &AtomicU32) -> f32 { f32::from_bits(a.load(Ordering::Relaxed)) }
@@ -105,6 +109,8 @@ pub struct Voice {
     playing: AtomicBool,
     /// идёт перемотка: вывод не берёт звук из буфера, пока декодер не встанет на новое место
     seeking: AtomicBool,
+    /// просьба сбросить буфер: вывод сначала затушит играющее (CUT_FADE), потом сам сбросит и снимет флаг
+    cut_req: AtomicBool,
     vol: AtomicU32,
     rate: AtomicU32,
     /// с какого места трека (секунды) начинается звук в буфере после последней перемотки
@@ -137,6 +143,7 @@ impl Voice {
             buf: Ring::new(out_rate.max(44100) as usize * 2 * RING_SEC),
             playing: AtomicBool::new(false),
             seeking: AtomicBool::new(false),
+            cut_req: AtomicBool::new(false),
             vol: AtomicU32::new(1f32.to_bits()),
             rate: AtomicU32::new(1f32.to_bits()),
             base: AtomicU64::new(0f64.to_bits()),
@@ -161,6 +168,14 @@ impl Voice {
     pub fn position(&self, out_rate: u32) -> f64 {
         let r = f32_get(&self.rate).max(0.25) as f64;
         f64_get(&self.base) + self.consumed.load(Ordering::Relaxed) as f64 / out_rate.max(1) as f64 * r
+    }
+    /// Выбросить звук без щелчка: вывод сам затушит играющее за CUT_FADE и только потом сбросит буфер.
+    /// Устройства нет или вывод не отозвался за 60 мс — сбрасываем сами.
+    fn cut(&self) {
+        self.cut_req.store(true, Ordering::Release);
+        let t0 = Instant::now();
+        while self.cut_req.load(Ordering::Acquire) && t0.elapsed() < Duration::from_millis(60) { std::thread::sleep(Duration::from_micros(500)); }
+        if self.cut_req.swap(false, Ordering::AcqRel) { self.flush(); }
     }
     fn flush(&self) {
         self.buf.flush();
@@ -223,8 +238,8 @@ impl Shared {
 /// Перемотка голоса: старый звук больше не играет (вывод перескакивает через него), декодер встаёт на новое место.
 fn voice_seek(v: &Voice, t: f64) {
     v.seeking.store(true, Relaxed);
+    v.cut();
     f64_set(&v.base, t.max(0.0));
-    v.flush();
     if let Ok(tx) = v.tx.lock() { let _ = tx.send(Cmd::Seek(t.max(0.0))); }
 }
 
@@ -281,8 +296,8 @@ impl Engine {
             v.ev_err.store(false, Ordering::Relaxed);
             if let Ok(mut e) = v.error.lock() { *e = None; }
             f64_set(&v.dur, f64::NAN);
+            v.cut();
             f64_set(&v.base, start.max(0.0));
-            v.flush();
         }
         self.send(id, Cmd::Open(url, start));
     }
@@ -837,14 +852,21 @@ impl Master {
     fn render(&mut self, sh: &Shared, frames: usize, rate: u32) {
         self.refresh(sh, rate);
         self.mix.clear(); self.mix.resize(frames * 2, 0.0);
-        let step = 1.0 / (RAMP * rate as f32);
+        let kv = 1.0 - (-1.0 / (VOL_TAU * rate as f32)).exp();
         for v in &self.snap {
-            let playing = v.playing.load(Ordering::Relaxed) && !v.seeking.load(Ordering::Relaxed);
+            let cutting = v.cut_req.load(Ordering::Acquire);
+            let fade = if cutting { CUT_FADE } else { RAMP };
+            let step = 1.0 / (fade * rate as f32);
+            let playing = v.playing.load(Ordering::Relaxed) && !v.seeking.load(Ordering::Relaxed) && !cutting;
             let target = if playing { f32_get(&v.vol) } else { 0.0 };
             let mut g = f32_get(&v.cur_gain);
             let gen = v.gen.load(Ordering::Relaxed);
             if gen != v.cb_gen.load(Ordering::Relaxed) { v.cb_gen.store(gen, Ordering::Relaxed); g = 0.0; } // после перемотки — мягкое начало
-            if !playing && g <= 0.0 { f32_set(&v.cur_gain, 0.0); continue; }
+            if !playing && g <= 0.0 {
+                f32_set(&v.cur_gain, 0.0);
+                if cutting && v.cut_req.swap(false, Ordering::AcqRel) { v.flush(); } // тихо — сбрасываем сразу
+                continue;
+            }
             // кольцо: читаем без блокировок, ничего не выделяя в памяти
             let ring = &v.buf;
             let mut rd = ring.start();
@@ -858,8 +880,10 @@ impl Master {
             let k = ((RAMP * rate as f32) as usize).min(n).max(1);
             let fade_from = if short { n.saturating_sub(k) } else { usize::MAX };
             let mut used = n;
+            let mut lin = g <= 0.0; // начало звука и затухание — линейно и быстро; громкость во время игры — плавно
             for i in 0..n {
-                if g < target { g = (g + step).min(target); } else if g > target { g = (g - step).max(target); }
+                if playing && !lin { let d = target - g; g = if d.abs() < 1e-5 { target } else { g + d * kv }; }
+                else { if g < target { g = (g + step).min(target); } else if g > target { g = (g - step).max(target); } if playing && g >= target { lin = false; } }
                 if !playing && g <= 0.0 { used = i; break; }
                 let f = if i >= fade_from { (n - i) as f32 / k as f32 } else { 1.0 };
                 let (l, r) = (ring.at(rd), ring.at(rd + 1));
@@ -870,6 +894,8 @@ impl Master {
             if short { g = 0.0; }
             f32_set(&v.cur_gain, g);
             if playing || used > 0 { v.consumed.fetch_add(used as u64, Relaxed); }
+            // затухло (или играть уже нечем) — сбрасываем буфер здесь же, в потоке вывода
+            if cutting && (g <= 0.0 || n == 0) && v.cut_req.swap(false, Ordering::AcqRel) { v.flush(); f32_set(&v.cur_gain, 0.0); continue; }
             if n < frames && playing {
                 if eof { if avail == 0 || n == avail { v.ended.store(true, Relaxed); v.playing.store(false, Relaxed); } }
                 else if v.loaded.load(Relaxed) {
@@ -1313,6 +1339,51 @@ mod tests {
         assert!(worst < 8, "в звуке тишина {worst} сэмплов подряд");
         assert!((v.position(48000) - 3.0 - 280.0 * 512.0 / 48000.0).abs() < 0.02, "позиция {}", v.position(48000));
         tx.send(Cmd::Stop).unwrap();
+    }
+
+    // смена трека / перемотка и громкость без щелчков: старый звук затухает (а не обрывается посреди волны), громкость меняется плавно
+    #[test]
+    fn cut_and_volume_are_click_free() {
+        let mk = |id: u32, data: Vec<f32>| {
+            let (tx, rx) = channel::<Cmd>();
+            std::mem::forget(rx);
+            let sh = Arc::new(Shared::new());
+            let v = Arc::new(Voice::new(id, tx, 48000));
+            sh.voices.lock().unwrap().push(v.clone()); sh.voices_ver.fetch_add(1, Relaxed);
+            v.buf.push(&data); v.playing.store(true, Relaxed);
+            (sh, v)
+        };
+        // 1. перемотка посреди громкого синуса: самый резкий скачок между соседними отсчётами
+        let sine: Vec<f32> = (0..96000).flat_map(|i| { let x = 0.5 * (i as f32 * 2.0 * std::f32::consts::PI * 440.0 / 48000.0).sin(); [x, x] }).collect();
+        let (sh, v) = mk(97, sine);
+        let mut m = Master::new();
+        let mut out: Vec<f32> = Vec::new();
+        for _ in 0..20 { m.render(&sh, 128, 48000); out.extend((0..128).map(|i| m.mix[i * 2])); }
+        assert!(out.iter().cloned().fold(0.0f32, |a, x| a.max(x.abs())) > 0.45, "звук не вышел на полную громкость");
+        let v2 = v.clone();
+        let h = std::thread::spawn(move || voice_seek(&v2, 5.0));
+        let t0 = Instant::now();
+        while !h.is_finished() && t0.elapsed() < Duration::from_secs(2) { m.render(&sh, 128, 48000); out.extend((0..128).map(|i| m.mix[i * 2])); std::thread::sleep(Duration::from_micros(200)); }
+        h.join().unwrap();
+        for _ in 0..8 { m.render(&sh, 128, 48000); out.extend((0..128).map(|i| m.mix[i * 2])); }
+        let worst = out.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 0.05, "в звуке скачок {worst} (обрыв посреди волны даёт до 0.5)");
+        assert_eq!(v.buf.len(), 0, "после перемотки старый звук должен быть сброшен");
+        assert!(!v.cut_req.load(Relaxed) && v.seeking.load(Relaxed));
+        assert!(out.iter().rev().take(256).all(|x| x.abs() < 1e-6), "после затухания должна быть тишина");
+        // 2. устройства нет (вывод не вызывается): сброс не должен зависнуть
+        let (_sh2, v3) = mk(96, vec![0.1; 4000]);
+        let t0 = Instant::now(); v3.cut();
+        assert!(t0.elapsed() < Duration::from_millis(200) && v3.buf.len() == 0, "сброс без вывода завис");
+        // 3. громкость: ступенька 1.0 → 0.5 на постоянном сигнале — без скачка, и доходит до цели
+        let (sh4, v4) = mk(95, vec![0.5; 96000]);
+        let mut m4 = Master::new(); let mut o4: Vec<f32> = Vec::new();
+        for _ in 0..20 { m4.render(&sh4, 128, 48000); }
+        f32_set(&v4.vol, 0.5);
+        for _ in 0..60 { m4.render(&sh4, 128, 48000); o4.extend((0..128).map(|i| m4.mix[i * 2])); }
+        let step = o4.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(step < 0.0008, "ступенька громкости {step}");
+        assert!((o4[o4.len() - 1] - 0.25).abs() < 0.005, "громкость не дошла до цели: {}", o4[o4.len() - 1]);
     }
 
     // DSD (.dsf) через дорожку движка: длительность, частота PCM, перемотка, конец файла
