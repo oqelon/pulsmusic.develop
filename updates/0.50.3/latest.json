@@ -1,0 +1,16 @@
+{
+  "version": "0.50.3",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.50.3/pulse-app-0.50.3.zip",
+  "sha256": "e8525dd4ceda2ef2fd104ef4f6128726b2df5b6d10cf9bb547f19b738a0fdbf5",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-11-29",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Название трека в острове больше не сжимается, когда рядом есть место",
+    "Кнопки с текстом стали единого размера и формы — овал 52 с крупным текстом; круглые кнопки рядом — того же диаметра"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "mm8tCHirJ84qvt20toKGFjRf5rix6mCocPqmM1d3lXDkIUg+Asa9lVIlyVbmmZSn7B4onaXM3lI7aUuc1aKyBQ=="
+}

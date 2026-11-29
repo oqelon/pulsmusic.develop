@@ -1,18 +1,16 @@
 {
-  "version": "0.50.2",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.50.2/pulse-app-0.50.2.zip",
-  "sha256": "ec60718b015e6e2bdcb39fd3fa7b677f242a6dd485c230148ebe2290c7cf43af",
+  "version": "0.50.3",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.50.3/pulse-app-0.50.3.zip",
+  "sha256": "e8525dd4ceda2ef2fd104ef4f6128726b2df5b6d10cf9bb547f19b738a0fdbf5",
   "size": 1155194,
   "minElectron": "33.2.1",
   "date": "2026-11-29",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Остров при смене трека обновляется один раз, без двойной перерисовки",
-    "В покое остров вмещает максимум: длинные названия видны целиком, насколько позволяет окно",
-    "Мягкий свет цвета обложки в острове — как в раскрытом плеере",
-    "Столбики в острове появляются только когда звук реально пошёл — не во время загрузки"
+    "Название трека в острове больше не сжимается, когда рядом есть место",
+    "Кнопки с текстом стали единого размера и формы — овал 52 с крупным текстом; круглые кнопки рядом — того же диаметра"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "nCLisRBPVwt4PSv/8L1sGQxwDCZcwGEjYRWLgOJDe0rKh90s7eIzYWIq6FJf/DR2Fuo5ebornp+dIn9AJurHDQ=="
+  "sig": "mm8tCHirJ84qvt20toKGFjRf5rix6mCocPqmM1d3lXDkIUg+Asa9lVIlyVbmmZSn7B4onaXM3lI7aUuc1aKyBQ=="
 }
