@@ -1,0 +1,17 @@
+{
+  "version": "0.48.0",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.48.0/pulse-app-0.48.0.zip",
+  "sha256": "c6916d0deb8310915fe4313d2ae2c3480f42edfd374fbe7863e67c44408e7516",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-11-29",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Пульс Студио: аудиовизуализатор над шапкой — живой звук играющего трека; вид выбирается в «Профиль → Оформление» (столбики, эхо, шкала или выключен)",
+    "Профиль: вкладки «Обзор» и «Яндекс Музыка» объединены во вкладку «Профиль», шапка с профилем только на ней",
+    "Мини-плеер: окно больше не дёргается при открытии выбора источника звука"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "SixafzXw6JW0ix0GORmJA/J70VBWzb301GLFa0fFmLcVBLZFewRrvX3PSoxhyaRsfn47Kqx2ui/VmTMa8IIGAg=="
+}
