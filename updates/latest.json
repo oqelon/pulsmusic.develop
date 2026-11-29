@@ -1,19 +1,16 @@
 {
-  "version": "0.49.0",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.49.0/pulse-app-0.49.0.zip",
-  "sha256": "74c6f2f94734d3a79aeb176c88b1ac76b1838c2f6c30890c1a6f72696fe0a956",
+  "version": "0.49.3",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.49.3/pulse-app-0.49.3.zip",
+  "sha256": "e0d8606362ade87457b860d2f28ec241d0a7e2458fb4141b4b9475dc6fd12518",
   "size": 1155194,
   "minElectron": "33.2.1",
   "date": "2026-11-29",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Новый вход: на всё окно, с кнопкой «Вставить» и проверкой адреса на лету",
-    "Настройки — отдельный раздел с категориями (меню аватара: Профиль, Настройки, Достижения)",
-    "Панель «Сейчас играет» справа: текст, очередь и артист, не уходя со страницы",
-    "Узкое меню раскрывается при наведении; в острове — трек или сообщение от друга с кнопкой",
-    "Мини-плеер: «Нравится» у названия, отдельная кнопка устройства вывода"
+    "Нажатие на аватар сразу открывает профиль; вверху вкладки «Профиль», «Настройки», «Достижения»",
+    "Левое меню всегда на месте и не раскрывается при наведении"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "1lD4f0ykjNklajqjX2nXShkFOon46BQY2gMVOEUwPRryYh6W4WlrAQ3XNhnx5IRF1DRlsTJpQ0UsYom5kXHDCg=="
+  "sig": "88cJNMnLojmjuvpE2UjAlaoYZHjiWsXIQJpeXvXFjjKUK60AdFLkYngc1I0EHUfJTkNHT3oxkB7lQYZBudRHBA=="
 }
