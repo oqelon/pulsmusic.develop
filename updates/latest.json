@@ -1,17 +1,19 @@
 {
-  "version": "0.48.0",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.48.0/pulse-app-0.48.0.zip",
-  "sha256": "c6916d0deb8310915fe4313d2ae2c3480f42edfd374fbe7863e67c44408e7516",
+  "version": "0.49.0",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.49.0/pulse-app-0.49.0.zip",
+  "sha256": "74c6f2f94734d3a79aeb176c88b1ac76b1838c2f6c30890c1a6f72696fe0a956",
   "size": 1155194,
   "minElectron": "33.2.1",
   "date": "2026-11-29",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Пульс Студио: аудиовизуализатор над шапкой — живой звук играющего трека; вид выбирается в «Профиль → Оформление» (столбики, эхо, шкала или выключен)",
-    "Профиль: вкладки «Обзор» и «Яндекс Музыка» объединены во вкладку «Профиль», шапка с профилем только на ней",
-    "Мини-плеер: окно больше не дёргается при открытии выбора источника звука"
+    "Новый вход: на всё окно, с кнопкой «Вставить» и проверкой адреса на лету",
+    "Настройки — отдельный раздел с категориями (меню аватара: Профиль, Настройки, Достижения)",
+    "Панель «Сейчас играет» справа: текст, очередь и артист, не уходя со страницы",
+    "Узкое меню раскрывается при наведении; в острове — трек или сообщение от друга с кнопкой",
+    "Мини-плеер: «Нравится» у названия, отдельная кнопка устройства вывода"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "SixafzXw6JW0ix0GORmJA/J70VBWzb301GLFa0fFmLcVBLZFewRrvX3PSoxhyaRsfn47Kqx2ui/VmTMa8IIGAg=="
+  "sig": "1lD4f0ykjNklajqjX2nXShkFOon46BQY2gMVOEUwPRryYh6W4WlrAQ3XNhnx5IRF1DRlsTJpQ0UsYom5kXHDCg=="
 }
