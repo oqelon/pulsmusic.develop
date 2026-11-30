@@ -1,16 +1,16 @@
 {
-  "version": "0.60.4",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.4/pulse-app-0.60.4.zip",
-  "sha256": "25f17b6f507147934971d872b62b0fd7394ab56d65cdd2cb45aed8787a46bff3",
+  "version": "0.60.5",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.5/pulse-app-0.60.5.zip",
+  "sha256": "467e239ee3f7f88338a953521c25fb7421ec1b25c6623d476007b4f2376ba5ec",
   "size": 1155194,
   "minElectron": "33.2.1",
   "date": "2026-11-30",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Овал с качеством звука стал той же высоты, что остров и поиск",
-    "В малом острове убрана лишняя седьмая точка справа, столбики стоят ровно с прежними отступами"
+    "Столбики в острове переработаны: у каждой из шести полос своя скорость подъёма и спада, тихие участки не дёргаются, при загрузке — мягкая волна ожидания, при смене трека высоты не прыгают",
+    "Столбики снова следуют за состоянием плеера: не застывают после перемотки и смены трека"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "P7uKmaA/Q4qtTy0L8D+TQIGXCIkfsexEwNWHAjlFTkgoIMeV3Ddguh+VfmWqtR+jpPld2/9o2VM9k5mmLvPfCg=="
+  "sig": "5DdhTaNKNwA52ZVD1XngLxrLbjcpmV6LpfJCMR9095NKxXjl7R6pMUOwkfYVvmPCUFo97L9zT+Q6em3fiLnCAQ=="
 }
