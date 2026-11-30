@@ -1,0 +1,16 @@
+{
+  "version": "0.60.4",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.4/pulse-app-0.60.4.zip",
+  "sha256": "25f17b6f507147934971d872b62b0fd7394ab56d65cdd2cb45aed8787a46bff3",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-11-30",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Овал с качеством звука стал той же высоты, что остров и поиск",
+    "В малом острове убрана лишняя седьмая точка справа, столбики стоят ровно с прежними отступами"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "P7uKmaA/Q4qtTy0L8D+TQIGXCIkfsexEwNWHAjlFTkgoIMeV3Ddguh+VfmWqtR+jpPld2/9o2VM9k5mmLvPfCg=="
+}

@@ -1,17 +1,16 @@
 {
-  "version": "0.60.3",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.3/pulse-app-0.60.3.zip",
-  "sha256": "16641526556b9d4f0c45dad375baac804654baaebe6e466e7d60146c326fb64f",
+  "version": "0.60.4",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.4/pulse-app-0.60.4.zip",
+  "sha256": "25f17b6f507147934971d872b62b0fd7394ab56d65cdd2cb45aed8787a46bff3",
   "size": 1155194,
   "minElectron": "33.2.1",
   "date": "2026-11-30",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Остров, поиск и качество звука стали чисто чёрными, без контура и без подсветки при наведении; раскрытая карточка острова тоже чёрная",
-    "Тёмная тема стала чуть светлее: фон и панели подняты на пару ступеней",
-    "В карточке острова можно перейти к исполнителю: если их больше двух — открывается окно выбора"
+    "Овал с качеством звука стал той же высоты, что остров и поиск",
+    "В малом острове убрана лишняя седьмая точка справа, столбики стоят ровно с прежними отступами"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "NePy2OsY91+jJpgofwuP0Chvd7Ik0dgTNEdb+n9ZR4unQUF62LeRcZmlAjM/MOAA3N4j4eQCxA8WD2CbAG9wAA=="
+  "sig": "P7uKmaA/Q4qtTy0L8D+TQIGXCIkfsexEwNWHAjlFTkgoIMeV3Ddguh+VfmWqtR+jpPld2/9o2VM9k5mmLvPfCg=="
 }
