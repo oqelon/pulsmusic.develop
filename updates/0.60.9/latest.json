@@ -1,0 +1,15 @@
+{
+  "version": "0.60.9",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.9/pulse-app-0.60.9.zip",
+  "sha256": "ea1e239823481cad5896a06e6f850d3481d09121b7fa85992b64a2cb9c2af217",
+  "size": 1155195,
+  "minElectron": "33.2.1",
+  "date": "2026-12-01",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Большой остров при наведении раскрывается строго по центру окна, а не сбоку"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "ykVInhC430Iywcdhgx9Yevdz8xfKJR+n2+o5mJ2dFStv6TA9b9h81D7rFH8+PebqhucjLqSy2MqhZzl7kdFwAQ=="
+}
