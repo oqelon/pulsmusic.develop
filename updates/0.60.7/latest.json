@@ -1,0 +1,15 @@
+{
+  "version": "0.60.7",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.7/pulse-app-0.60.7.zip",
+  "sha256": "6249073127c6e18802703d2245bca0ab49523f090b590b342136865acc3dbfbc",
+  "size": 1155195,
+  "minElectron": "33.2.1",
+  "date": "2026-11-30",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Если фото профиля, баннер или обложку нельзя поставить, приложение пишет причину: формат не поддерживается, файл слишком большой или не читается, фото не ушло на сервер"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "Hod73v+zSSFpqrtg9mTt8p+GWKu202tKHdhoSiNGSrr/vLtHKEnkbexVdiqv7qmJX0CqEK24MQBo+vlnMDSjBA=="
+}
