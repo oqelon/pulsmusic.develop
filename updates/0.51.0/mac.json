@@ -1,0 +1,16 @@
+{
+  "version": "0.51.0",
+  "engine": "tauri",
+  "arm64": {
+    "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.51.0/Pulse-Mac-Apple-M.zip",
+    "sha256": "8481f54ff628b726da0e40215515b0e531a2dc8ecd9c3f96a46310a64e55bc63",
+    "size": 5281586,
+    "sig": "2tyM5xmZevcw9rCV+k5L7GkFEh629g54Dgq5tygCFaCTFB1PQCf0D4o1iEaInOFH8NElsoF/LhhhMop/YUknBw=="
+  },
+  "x64": {
+    "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.51.0/Pulse-Mac-Intel.zip",
+    "sha256": "af4edfdd8274c45d4eacc554ecee5a76e40d45c14184254d7102e3a566bc2a14",
+    "size": 5700708,
+    "sig": "Ipw4JhsD2rdpP5qyfgaZ16vezoRX9DhZmdFv4eiGxjt6UIZbAW9rqgTNY/iwD63pKMooWKn6yDJxVPvy83lfDQ=="
+  }
+}
