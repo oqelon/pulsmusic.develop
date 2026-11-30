@@ -1,0 +1,17 @@
+{
+  "version": "0.60.2",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.2/pulse-app-0.60.2.zip",
+  "sha256": "fd6953a4798bf5dd6daa7852caf3ff21395b26df667a2c0a02e07e45c20779ca",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-11-30",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Остров: значок переключения трека стоит ровно по центру, вровень с обложкой, и анимирован как кнопка «Дальше» в большом плеере — треугольники «проталкиваются» вперёд",
+    "Остров: на паузе вместо столбиков показывается значок паузы — до тех пор, пока музыка снова не заиграет, затем столбики плавно возвращаются",
+    "При переключении треков остров, кнопка поиска и плашка качества больше не сдвигаются: плашка не пропадает на время загрузки и не меняет ширину, её текст сменяется плавно"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "2PHNOiw0v56atlq57erH4dxKDab+R4OJ34WX6kdbskq4jCiBtl0Ll64fihepeeavUSCzYyYIHg/XL4aFVv+PCA=="
+}
