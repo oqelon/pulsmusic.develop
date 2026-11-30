@@ -1,0 +1,16 @@
+{
+  "version": "0.60.6",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.60.6/pulse-app-0.60.6.zip",
+  "sha256": "5300c5c00eaa2e97525b0063d20caa7b0f0b83a461488372499f6872b49775de",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-11-30",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Фото профиля снова применяется: новое фото больше не перезаписывается старым при сверке с сервером",
+    "Перед загрузкой аватарки, баннера и обложки плейлиста открывается окно выбора области: можно двигать, масштабировать и поворачивать фото"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "qbikeIJO+OCw15HjJ3HFOQA0FOXUkQOXnMQsJWyODK5GXXLXUd28xCY1UErIxsd9m9Ke64p/WEaZq70J/QzTAw=="
+}
