@@ -1,0 +1,16 @@
+{
+  "version": "0.51.1",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.51.1/pulse-app-0.51.1.zip",
+  "sha256": "318503a47e75fb58867661acaa6daa149501abc61f6591c8b3ae3fc14e9bb2b8",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-11-30",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Столбики в острове окрашены цветами обложки — как волна в острове iPhone: плавный градиент, мягкие пастельные цвета, на светлой теме темнее",
+    "Столбики в компактном острове стали толще, в покое — круглые точки"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "/pQqXp9XCROHfcDXFVOhEe2m5g3RFjvr0RWlFNQW8uaX5DZcj8L27W6vOKBk9Dp+687NYtih0Sst8yVhCF+1BQ=="
+}

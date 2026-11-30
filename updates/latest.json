@@ -1,20 +1,16 @@
 {
-  "version": "0.51.0",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.51.0/pulse-app-0.51.0.zip",
-  "sha256": "a47f8ca275d9ab96ae30a07fe04e6be25c016436acbac28c6bc225455d489ed0",
+  "version": "0.51.1",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.51.1/pulse-app-0.51.1.zip",
+  "sha256": "318503a47e75fb58867661acaa6daa149501abc61f6591c8b3ae3fc14e9bb2b8",
   "size": 1155194,
   "minElectron": "33.2.1",
   "date": "2026-11-30",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Новая главная: чарты недели с квадратными обложками, «Мой пульс» — стопка карточек справа, релизы, миксы, настроения, любимые артисты, ваша неделя и друзья",
-    "Новый шрифт интерфейса — чище и ровнее",
-    "Меню слева и остров стали компактнее, профиль переехал вниз меню, отступы выровнены; новая иконка главной",
-    "Остров в покое: квадратная обложка и 6 столбиков в цвет обложки, на паузе — аккуратные точки; без подсветки",
-    "Раскрытый остров: крупная обложка слева, «нравится» у названия, кнопки собраны в центре, внизу текст, очередь, устройство вывода и громкость",
-    "Ползунки трека и громкости без кружка — при наведении чуть утолщаются, края ровные"
+    "Столбики в острове окрашены цветами обложки — как волна в острове iPhone: плавный градиент, мягкие пастельные цвета, на светлой теме темнее",
+    "Столбики в компактном острове стали толще, в покое — круглые точки"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "KW9ZZkLi5nxfjHPz2dW4E6AwmmHT5/N+Z1w9a2QAKqFMc25mfj7ewEFSI8/ZiZWcOZ4DPeqNBqCwXF2PO7K2Bg=="
+  "sig": "/pQqXp9XCROHfcDXFVOhEe2m5g3RFjvr0RWlFNQW8uaX5DZcj8L27W6vOKBk9Dp+687NYtih0Sst8yVhCF+1BQ=="
 }
