@@ -1,4 +1,270 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><title>Пульс · вырезание артиста</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'unsafe-inline'">
-</head><body><script type="module" src="./cutter.js"></script></body></html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>«Пульс» для компьютера — скачать</title>
+<meta name="description" content="Последняя версия «Пульса» для Windows 10 и 11 и для Mac — Apple Silicon и Intel.">
+<meta property="og:title" content="«Пульс» для компьютера"><meta property="og:description" content="Музыка нового поколения. Скачайте последнюю версию для Windows и Mac.">
+<meta property="og:image" content="https://oqelon.github.io/pulsmusic.develop/assets/og.jpg">
+<meta name="theme-color" content="#0A0A0A">
+<link rel="icon" href="../assets/apple-touch-icon.png"><link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap">
+<style>
+/* Страница скачивания в цветах приложения: чёрный и шкала серых, без градиентов и подсветок; знак — белый на плоской плитке, оси знака на всю ширину */
+:root { --bg: #0A0A0A; --s1: #171717; --s2: #262626; --dk: #0A0A0A; --ink: #FAFAFA; --ink2: #A3A3A3; --ink3: #737373;
+  --line: #262626; --l2: #373737; --wm: #FAFAFA; --sk: #D4D4D4; --deep: #525252; --grey: #8A8A8A;
+  --f: "Onest", "Segoe UI", system-ui, -apple-system, sans-serif; --fd: "Manrope", "Onest", system-ui, sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: var(--sk); } a:hover { color: var(--ink); }
+:focus-visible { outline: 2px solid var(--sk); outline-offset: 3px; }
+.in { max-width: 1200px; margin: 0 auto; padding-left: max(24px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
+.mk { display: block; }
+
+/* шапка */
+header .in { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.home { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; font-size: 17px; font-weight: 700; }
+nav { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 15px; font-weight: 500; }
+nav a { color: var(--ink2); text-decoration: none; } nav a:hover { color: var(--ink); }
+.grow { flex-grow: 1; }
+.pill { height: 44px; padding: 0 20px; display: inline-flex; align-items: center; border-radius: 22px; background: var(--ink); color: #0A0A0A; font-size: 14px; font-weight: 700; text-decoration: none; transition: background-color .15s; }
+.pill:hover { color: #0A0A0A; background: #D4D4D4; }
+
+/* первый экран */
+.hero { position: relative; overflow-x: clip; border-top: 1px solid var(--line); }
+.hero .in { padding-top: 72px; padding-bottom: 96px; display: flex; flex-wrap: wrap; align-items: center; gap: 48px; }
+.copy { flex: 1 1 460px; min-width: 0; align-self: stretch; display: grid; grid-template-rows: 1fr 1fr; row-gap: 48px; }
+.copy .top { display: flex; flex-direction: column; justify-content: flex-end; gap: 20px; }
+.copy .bot { display: flex; flex-direction: column; justify-content: flex-start; gap: 22px; padding-top: 5px; }
+.kick { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); }
+h1 { margin: 0; font-family: var(--fd); font-size: clamp(40px, 6vw, 76px); font-weight: 800; line-height: 1.02; letter-spacing: -.03em; text-wrap: balance; }
+.lede { margin: 0; max-width: 520px; font-size: 18px; line-height: 1.5; color: var(--ink2); }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.big { height: 56px; padding: 0 26px; display: inline-flex; align-items: center; gap: 10px; border-radius: 28px; background: var(--ink); color: #0A0A0A; font-size: 16px; font-weight: 700; text-decoration: none; transition: transform .15s, background-color .15s; }
+.big:hover { color: #0A0A0A; background: #D4D4D4; } .big:active { transform: scale(.98); }
+.big svg { width: 18px; height: 18px; }
+.ghost { height: 56px; padding: 0 22px; display: inline-flex; align-items: center; border-radius: 28px; border: 1px solid var(--l2); color: var(--ink); font-size: 16px; font-weight: 600; text-decoration: none; transition: background-color .15s; }
+.ghost:hover { background: var(--s1); color: var(--ink); }
+.vline { font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.art { flex: 1 1 380px; min-width: 0; display: flex; justify-content: center; position: relative; }
+.axis { position: absolute; left: -3000px; right: -3000px; top: 50%; height: 1px; margin-top: -.5px; background: var(--line); pointer-events: none; }
+
+/* плитка со знаком: плоская, как иконка приложения — без стекла, подсветок и радужной кромки */
+.gl-tile { position: relative; width: min(100%, 460px); aspect-ratio: 1; border-radius: 22.6%; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.gl-ax { position: absolute; background: var(--line); }
+.gl-ax-v { left: 50%; top: 0; bottom: 0; width: 1px; margin-left: -.5px; }
+.gl-ax-h { left: 0; right: 0; top: 50%; height: 1px; margin-top: -.5px; }
+.gl-mk { position: absolute; left: 14%; top: 14%; width: 72%; height: 72%; }
+
+/* разделы */
+section.blk .in { padding-top: 88px; padding-bottom: 40px; display: flex; flex-direction: column; gap: 28px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; }
+h2 { margin: 0; font-family: var(--fd); font-size: clamp(28px, 3.4vw, 40px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.sub { font-size: 15px; color: var(--ink2); }
+
+/* скачать */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.card { position: relative; overflow: hidden; border-radius: 24px; background: var(--s1); padding: 28px; display: flex; flex-direction: column; gap: 14px; min-height: 270px; min-width: 0; }
+.card.me { box-shadow: inset 0 0 0 1px var(--ink3); }
+.q { position: absolute; right: 24px; top: 24px; width: 64px; height: 64px; border-radius: 16px; background: var(--s2); color: var(--ink); display: grid; place-items: center; }
+.q svg { width: 36px; height: 36px; }
+.card.me .q { background: var(--ink); color: #0A0A0A; }
+.os { font-size: 13px; font-weight: 600; color: var(--ink3); }
+.tag { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 10px; background: var(--s2); color: var(--ink); margin-top: -4px; }
+.card h3 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; padding-right: 76px; }
+.req { font-size: 14px; line-height: 1.45; color: var(--ink2); }
+.meta { font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; min-height: 20px; overflow-wrap: anywhere; }
+.btn { margin-top: auto; height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 25px; border: 1px solid var(--l2); color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; transition: transform .15s, background-color .15s; }
+.btn:hover { color: var(--ink); background: var(--s2); } .btn:active { transform: scale(.98); }
+.card.me .btn { background: var(--ink); color: #0A0A0A; border-color: var(--ink); font-weight: 700; }
+.card.me .btn:hover { background: #D4D4D4; border-color: #D4D4D4; }
+.btn svg { width: 18px; height: 18px; }
+
+/* возможности */
+.feats { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); border-top: 1px solid var(--line); }
+.feat { padding: 36px 32px 40px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.feat b { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.feat span { font-size: 15px; line-height: 1.55; color: var(--ink2); max-width: 460px; }
+
+/* что нового */
+.news-box { border-radius: 32px; background: var(--ink); color: #0A0A0A; padding: clamp(28px, 4vw, 52px); display: flex; flex-wrap: wrap; gap: 32px 56px; align-items: flex-start; }
+.news-box .l { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
+.news-box .k { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--deep); }
+.news-box p { margin: 0; font-size: 15px; line-height: 1.55; color: #525252; }
+.news { flex: 1 1 380px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.news li { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #E5E5E5; font-size: 15px; line-height: 1.5; }
+.news li::before { content: ""; flex-shrink: 0; width: 14px; height: 14px; margin-top: 5px;
+  background: linear-gradient(#0A0A0A, #0A0A0A) center / 2px 100% no-repeat, linear-gradient(#0A0A0A, #0A0A0A) center / 100% 2px no-repeat; }
+
+/* Mac */
+.help { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.help div { border-radius: 24px; background: var(--s1); padding: 28px; }
+.help b { display: block; font-size: 18px; margin-bottom: 8px; }
+.help p { margin: 0; color: var(--ink2); font-size: 15px; }
+
+footer { border-top: 1px solid var(--line); margin-top: 56px; }
+footer .in { padding-top: 32px; padding-bottom: max(40px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; font-size: 14px; color: var(--ink3); }
+footer a { text-decoration: none; }
+@media (max-width: 720px) { .hero .in { padding-top: 40px; padding-bottom: 64px; } .copy { grid-template-rows: auto auto; row-gap: 28px; } .feat { padding-right: 0; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="in">
+    <a class="home" href="#" aria-label="Пульс — в начало">
+      <svg class="mk" width="30" height="30" viewBox="23 23 100 100" aria-hidden="true"><path d="M71.5 23C71.5 49.7858 49.7858 71.5 23 71.5V74.5H71.5V123H74.5C74.5 96.2142 96.2142 74.5 123 74.5V71.5H74.5V23H71.5Z" fill="#FAFAFA"/></svg>Пульс
+    </a>
+    <nav aria-label="Разделы">
+      <a href="#features">Возможности</a>
+      <a href="#download">Скачать</a>
+      <a href="https://github.com/oqelon/pulsmusic.develop/releases" rel="noopener">Все версии</a>
+    </nav>
+    <div class="grow"></div>
+    <a class="pill" href="#download">Скачать</a>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="in">
+    <div class="copy">
+      <div class="top">
+        <span class="kick">Новая стриминговая площадка</span>
+        <h1>Музыка нового поколения</h1>
+      </div>
+      <div class="bot">
+        <p class="lede">Поток под настроение, живой текст, редкие форматы без потерь и запись дисков — в одном спокойном плеере для Windows и Mac.</p>
+        <div class="acts">
+          <a class="big" id="b-hero" href="https://github.com/oqelon/pulsmusic.develop/releases/download/v0.44.1/Pulse-Windows-Setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span id="t-hero">Скачать для Windows</span></a>
+          <a class="ghost" id="g-hero" href="#download">Для Mac</a>
+        </div>
+        <span class="vline">Альфа-версия <span id="ver"></span> · бесплатно<span id="date"></span></span>
+      </div>
+    </div>
+    <div class="art" aria-hidden="true">
+      <div class="axis"></div>
+      <div class="gl-tile">
+        <div class="gl-ax gl-ax-v"></div><div class="gl-ax gl-ax-h"></div>
+        <svg class="gl-mk" viewBox="23 23 100 100"><path d="M71.5 23C71.5 49.7858 49.7858 71.5 23 71.5V74.5H71.5V123H74.5C74.5 96.2142 96.2142 74.5 123 74.5V71.5H74.5V23H71.5Z" fill="#FAFAFA"/></svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="blk" id="download">
+  <div class="in">
+    <div class="head"><h2>Скачать</h2><span class="sub">Последняя версия для вашего компьютера</span></div>
+    <div class="grid" id="grid">
+      <article class="card" id="c-win">
+        <div class="q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="13" rx="2.5"/><path d="M9 20.5h6M12 16.5v4"/></svg></div>
+        <span class="os">Windows</span>
+        <span class="tag" hidden>Ваш компьютер</span>
+        <h3>Windows 10 и 11</h3>
+        <span class="req">Установщик для 64-битной Windows. Обновления приходят сами</span>
+        <span class="meta" id="m-win"></span>
+        <a class="btn" id="b-win" href="https://github.com/oqelon/pulsmusic.develop/releases/download/v0.44.1/Pulse-Windows-Setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Скачать установщик</a>
+      </article>
+      <article class="card" id="c-arm">
+        <div class="q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M9 2v2.5M15 2v2.5M9 19.5V22M15 19.5V22M2 9h2.5M2 15h2.5M19.5 9H22M19.5 15H22"/><text x="12" y="12.2" text-anchor="middle" dominant-baseline="central" fill="currentColor" stroke="none" font-family="Onest, system-ui, sans-serif" font-weight="700" font-size="9">M</text></svg></div>
+        <span class="os">macOS</span>
+        <span class="tag" hidden>Ваш компьютер</span>
+        <h3>Mac на Apple Silicon</h3>
+        <span class="req">Для компьютеров с чипом Apple: M1 и новее · macOS 11 и новее</span>
+        <span class="meta" id="m-arm"></span>
+        <a class="btn" id="b-arm" href="https://github.com/oqelon/pulsmusic.develop/releases/download/v0.44.1/Pulse-Mac-Apple-M.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Скачать для Apple Silicon</a>
+      </article>
+      <article class="card" id="c-intel">
+        <div class="q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M9 2v2.5M15 2v2.5M9 19.5V22M15 19.5V22M2 9h2.5M2 15h2.5M19.5 9H22M19.5 15H22"/><text x="12" y="12.2" text-anchor="middle" dominant-baseline="central" fill="currentColor" stroke="none" font-family="Onest, system-ui, sans-serif" font-weight="700" font-size="6.4" letter-spacing="-.2">x64</text></svg></div>
+        <span class="os">macOS</span>
+        <span class="tag" hidden>Ваш компьютер</span>
+        <h3>Mac на Intel</h3>
+        <span class="req">Для компьютеров Mac с процессором Intel · macOS 11 и новее</span>
+        <span class="meta" id="m-intel"></span>
+        <a class="btn" id="b-intel" href="https://github.com/oqelon/pulsmusic.develop/releases/download/v0.44.1/Pulse-Mac-Intel.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Скачать для Intel</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="blk" id="features">
+  <div class="in">
+    <h2>Что умеет</h2>
+    <div class="feats">
+      <div class="feat"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5A10.5 10.5 0 0 1 1.5 12H12Z M12 22.5A10.5 10.5 0 0 1 22.5 12H12Z" fill="#FAFAFA"/></svg><b>Мой пульс</b><span>Бесконечный поток, который подстраивается под то, что вы слушаете, — включил и забыл.</span></div>
+      <div class="feat"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v2.5H3zM3 10.75h12v2.5H3zM3 16.5h15v2.5H3z" fill="#FAFAFA"/></svg><b>Живой текст</b><span>Строки песни идут в такт музыке: текущая — крупно, прошедшие и следующие — тише.</span></div>
+      <div class="feat"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18.5V5l11-2v13.5a3 3 0 1 1-2-2.83V7.4l-7 1.27v9.83a3 3 0 1 1-2-2.83z" fill="#FAFAFA"/></svg><b>Форматы без потерь</b><span>FLAC, APE, WavPack и WAV с вашего компьютера — без сторонних кодеков.</span></div>
+      <div class="feat"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 7a3 3 0 1 1 0 6 3 3 0 0 1 0-6z" fill="#FAFAFA" fill-rule="evenodd"/></svg><b>Диски и WAV для CD</b><span>Запись аудио-CD и перевод музыки в WAV для дисков: 16 бит, 44,1 кГц, стерео, с проверкой каждого файла.</span></div>
+      <div class="feat"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM1.5 21c.6-4.4 3.4-7 7-7s6.4 2.6 7 7zM16.5 4.2a3.6 3.6 0 0 1 0 6.6M18 13.6c2.6.8 4 3.2 4.5 7.4h-4" fill="#FAFAFA"/></svg><b>Статус у друзей</b><span>Что вы слушаете, видно в Discord и Telegram — с кнопкой, по которой друзья скачают «Пульс».</span></div>
+      <div class="feat"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6V3zM13.5 2v7.5H21z" fill="#FAFAFA"/></svg><b>Тихие обновления</b><span>Новая версия скачивается в фоне, а ставится одной кнопкой — без нового установщика.</span></div>
+    </div>
+  </div>
+</section>
+
+
+<section class="blk">
+  <div class="in">
+    <h2>Установка на Mac</h2>
+    <div class="help">
+      <div><b>Какой у меня Mac?</b><p>Меню Apple в левом верхнем углу → «Об этом Mac». Написано «Чип Apple M…» — берите Apple Silicon, «Процессор Intel» — версию для Intel.</p></div>
+      <div><b>Первый запуск</b><p>Откройте скачанный файл и перетащите Pulse в папку «Программы». macOS спросит, открывать ли программу из интернета: «Системные настройки → Конфиденциальность и безопасность → Всё равно открыть». Дальше «Пульс» обновляется сам.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="in">
+    <svg class="mk" width="22" height="22" viewBox="23 23 100 100" aria-hidden="true"><path d="M71.5 23C71.5 49.7858 49.7858 71.5 23 71.5V74.5H71.5V123H74.5C74.5 96.2142 96.2142 74.5 123 74.5V71.5H74.5V23H71.5Z" fill="#737373"/></svg>
+    <span>Пульс · альфа-версия. Неофициальная программа, не связана с Яндексом.</span>
+    <div class="grow"></div>
+    <a href="https://github.com/oqelon/pulsmusic.develop/releases" rel="noopener">Все версии на GitHub</a>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const REPO = 'oqelon/pulsmusic.develop';
+  const $ = (id) => document.getElementById(id);
+  const mb = (b) => (b ? Math.round(b / 1048576) + ' МБ' : '');
+  const NAME = { 'c-win': 'Windows', 'c-arm': 'Mac', 'c-intel': 'Mac на Intel' };
+  // какой компьютер: подсвечиваем карточку, ставим её первой и ведём на неё главную кнопку
+  const pick = (id) => {
+    const c = $(id); c.classList.add('me'); c.querySelector('.tag').hidden = false; $('grid').prepend(c);
+    const key = id.slice(2);
+    $('b-hero').href = $('b-' + key).href; $('b-hero').dataset.k = key;
+    $('t-hero').textContent = 'Скачать для ' + NAME[id];
+    if (id !== 'c-win') { $('g-hero').textContent = 'Для Windows'; }
+  };
+  const ua = navigator.userAgent;
+  if (/Windows/i.test(ua)) pick('c-win');
+  else if (/Mac OS X|Macintosh/i.test(ua) && !/Mobile/i.test(ua)) {
+    const d = navigator.userAgentData;
+    if (d && d.getHighEntropyValues) d.getHighEntropyValues(['architecture']).then((v) => pick(v.architecture === 'x86' ? 'c-intel' : 'c-arm')).catch(() => pick('c-arm'));
+    else pick('c-arm');
+  }
+  const lines = (body) => String(body || '').split(/\r?\n/).map((s) => s.replace(/^\s*[•\-*]\s*/, '').trim()).filter((s) => s && !/^#/.test(s) && s.length < 220);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  (async () => {
+    let d = null; const k = 'pulse.pc.rel2';
+    try { const c = JSON.parse(localStorage.getItem(k) || 'null'); if (c && Date.now() - c.t < 10 * 60e3) d = c.v; } catch {}
+    // последняя версия — самый новый обычный выпуск с установщиком новой версии. Не /releases/latest: «последним» на GitHub
+    // помечен старый выпуск 0.38.0, через него обновляются старые программы
+    if (!d) { try { const r = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=30', { headers: { Accept: 'application/vnd.github+json' } }); if (r.ok) { const all = await r.json();
+      d = all.find((x) => !x.draft && !x.prerelease && (x.assets || []).some((a) => a.name === 'Pulse-Windows-Setup.exe')) || null;
+      if (d) try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), v: d })); } catch {} } } catch {} }
+    if (!d) { if ($('ver')) $('ver').remove(); return; }
+    const v = String(d.tag_name || '').replace(/^v/, '');
+    if ($('ver')) $('ver').textContent = v;
+    if (d.published_at && $('date')) $('date').textContent = ' · ' + new Date(d.published_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    const A = d.assets || [];
+    const set = (key, re) => { const a = A.find((x) => re.test(x.name)); if (a) { $('m-' + key).textContent = mb(a.size) + ' · ' + a.name; $('b-' + key).href = a.browser_download_url; if ($('b-hero').dataset.k === key) $('b-hero').href = a.browser_download_url; } return !!a; };
+    set('win', /^Pulse-Windows-Setup\.exe$/); set('arm', /^Pulse-Mac-Apple-M\.dmg$/) || set('arm', /^Pulse-Mac-Apple-M\.zip$/); set('intel', /^Pulse-Mac-Intel\.dmg$/) || set('intel', /^Pulse-Mac-Intel\.zip$/);
+  })();
+})();
+</script>
+</body>
+</html>
