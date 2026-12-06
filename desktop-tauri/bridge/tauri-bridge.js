@@ -357,28 +357,46 @@
       try { new MutationObserver(function () { if (!queued) { queued = true; requestAnimationFrame(mark); } }).observe(document.documentElement, { childList: true, subtree: true }); } catch (x) {}
       if (!WIN) return;
       var w = win(); if (!w || !document.head || !document.body) return;
+      // 0.62 значки — SVG, а не шрифт Segoe: стили «Пульса» задают шрифт всем кнопкам (html.mk button), и значки из
+      // Segoe Fluent Icons / MDL2 превращались в пустые квадраты или «плыли». Плюс полный сброс чужих правил (нажатие
+      // не сжимает кнопку, нет скруглений и теней), цвета — по теме: тёмная — светлые значки, светлая — тёмные
       var css = document.createElement('style');
-      css.textContent = '.pulse-cap{position:fixed;top:0;right:0;height:40px;display:flex;z-index:2147483000;-webkit-app-region:no-drag;user-select:none}' +
-        '.pulse-cap button{width:46px;height:40px;border:0;margin:0;padding:0;background:transparent;color:#c7c7cc;font:10px "Segoe Fluent Icons","Segoe MDL2 Assets";display:flex;align-items:center;justify-content:center;cursor:default;outline:none;transition:background-color .1s}' +
-        '.pulse-cap button:hover{background:rgba(255,255,255,.0605);color:#fff}.pulse-cap button:active{background:rgba(255,255,255,.0419)}' +
-        '.pulse-cap button.x:hover{background:#c42b1c;color:#fff}.pulse-cap button.x:active{background:#c83c31}' +
-        'html.pulse-fs .pulse-cap{display:none}' +
-        // 0.45 белая тема: кнопки окна сами подстраиваются под то, что под ними (белый фон — тёмные, фото исполнителя — светлые);
-        // при наведении на «закрыть» — обычный красный
-        'html.mkl .pulse-cap{mix-blend-mode:difference}html.mkl .pulse-cap button{color:#fff}' +
-        'html.mkl .pulse-cap:has(.x:hover){mix-blend-mode:normal}';
+      var B0 = 'body .pulse-cap>button.pc', B = 'html ' + B0;
+      css.textContent = 'html body .pulse-cap{position:fixed!important;top:0!important;right:0!important;height:40px!important;display:flex!important;z-index:2147483000!important;-webkit-app-region:no-drag;user-select:none;-webkit-user-select:none;pointer-events:auto}' +
+        B + '{all:unset;box-sizing:border-box!important;position:relative!important;width:46px!important;height:40px!important;display:flex!important;align-items:center!important;justify-content:center!important;color:#e4e4e8!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;transform:none!important;cursor:default!important;transition:background-color .1s linear,color .1s linear!important}' +
+        B + '::before,' + B + '::after{content:none!important;display:none!important}' +   // стеклянный блик кнопок «Пульса» (::after) сюда не нужен
+        B + ' svg{width:10px;height:10px;display:block;overflow:visible;shape-rendering:crispEdges;pointer-events:none}' +
+        B + ' svg *{fill:none;stroke:currentColor;stroke-width:1;vector-effect:non-scaling-stroke}' +
+        B + ':hover{background:rgba(255,255,255,.08)!important;color:#fff!important}' + B + ':active{background:rgba(255,255,255,.05)!important;transform:none!important}' +
+        B + '.x:hover{background:#c42b1c!important;color:#fff!important}' + B + '.x:active{background:#b33228!important}' +
+        B + ':focus-visible{outline:2px solid currentColor!important;outline-offset:-4px!important}' +
+        'html.pulse-fs .pulse-cap{display:none!important}' +
+        'html.pulse-blur ' + B0 + ':not(:hover){color:rgba(228,228,232,.5)!important}' +
+        // светлая тема: тёмные значки; лёгкий светлый ореол, чтобы не терялись на фото исполнителя в шапке
+        'html.mkl ' + B0 + '{color:#1b1b1f!important}html.mkl ' + B0 + ' svg{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.85))}' +
+        'html.mkl ' + B0 + ':hover{background:rgba(0,0,0,.06)!important;color:#000!important}html.mkl ' + B0 + ':active{background:rgba(0,0,0,.04)!important}' +
+        'html.mkl ' + B0 + '.x:hover{background:#c42b1c!important;color:#fff!important}html.mkl ' + B0 + '.x:hover svg{filter:none}' +
+        'html.mkl.pulse-blur ' + B0 + ':not(:hover){color:rgba(27,27,31,.45)!important}';
       document.head.appendChild(css);
-      var box = document.createElement('div'); box.className = 'pulse-cap';
-      var mk = function (glyph, title, cls, fn) { var b = document.createElement('button'); b.type = 'button'; b.textContent = glyph; b.title = title; if (cls) b.className = cls; b.addEventListener('click', function (e) { e.stopPropagation(); fn(); }); box.appendChild(b); return b; };
-      mk('', 'Свернуть', '', function () { w.minimize(); });
-      var mx = mk('', 'Развернуть', '', function () { w.toggleMaximize(); });
-      mk('', 'Закрыть', 'x', function () { w.close(); });
+      var box = document.createElement('div'); box.className = 'pulse-cap'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Окно');
+      var SVG = {
+        min: '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5H10"/></svg>',
+        max: '<svg viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1"/></svg>',
+        res: '<svg viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="2.5" width="7" height="7" rx="1"/><path d="M2.5 2.5V1.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1"/></svg>',
+        x: '<svg viewBox="0 0 10 10" aria-hidden="true" style="shape-rendering:geometricPrecision"><path d="M0.5 0.5L9.5 9.5M9.5 0.5L0.5 9.5"/></svg>'
+      };
+      var mk = function (icon, title, cls, fn) { var b = document.createElement('button'); b.type = 'button'; b.className = 'pc' + (cls ? ' ' + cls : ''); b.innerHTML = SVG[icon]; b.setAttribute('aria-label', title); b.dataset.tip = title; b.addEventListener('click', function (e) { e.stopPropagation(); fn(); }); b.addEventListener('mousedown', function (e) { e.stopPropagation(); }); box.appendChild(b); return b; };
+      mk('min', 'Свернуть', '', function () { w.minimize(); });
+      var mx = mk('max', 'Развернуть', '', function () { w.toggleMaximize(); });
+      mk('x', 'Закрыть', 'x', function () { w.close(); });
       document.body.appendChild(box);
       var sync = function () {
-        w.isMaximized().then(function (m) { mx.textContent = m ? '' : ''; mx.title = m ? 'Свернуть в окно' : 'Развернуть'; }).catch(function () {});
+        w.isMaximized().then(function (m) { mx.innerHTML = SVG[m ? 'res' : 'max']; var t = m ? 'Свернуть в окно' : 'Развернуть'; mx.setAttribute('aria-label', t); mx.dataset.tip = t; }).catch(function () {});
         w.isFullscreen().then(function (f) { document.documentElement.classList.toggle('pulse-fs', !!f); }).catch(function () {});
       };
       sync(); try { w.onResized(sync); } catch (x) {}
+      // окно не в фокусе — значки бледнее, как у системных кнопок Windows
+      try { w.onFocusChanged(function (e) { document.documentElement.classList.toggle('pulse-blur', !(e && e.payload)); }); } catch (x) {}
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   })();
@@ -415,6 +433,33 @@
         return { ok: true, v: (res.similarTracks || []).map(ymTrack).filter(Boolean) };
       });
     }, function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; });
+  };
+
+  // 0.62 станция настроения Яндекса (подборка, размеченная по настроению) — для фильтров «Моего пульса».
+  // Какие станции есть, узнаём у самого Яндекса (/rotor/stations/list) — по типу «mood» и тегу, иначе по названию;
+  // нет подходящей — пусто, и «Пульс» берёт настроение из волны и своей проверки жанров.
+  var moodTags = { calm: [/^calm/, /relax/, /^dream/, /спокой/i], sad: [/^sad/, /lonel/, /грус/i], active: [/^energ/, /^active/, /^power/, /бодр|энерг/i], fun: [/^happy/, /^fun/, /^party/, /весел|весёл/i] };
+  var stList = null, stAt = 0;
+  function yaJson(path, t) {
+    var h = { 'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621', 'Accept-Language': 'ru', 'User-Agent': 'Yandex-Music-API' };
+    if (t) h.Authorization = 'OAuth ' + t;
+    return hfetch('https://api.music.yandex.net' + path, { method: 'GET', headers: h }).then(function (r) {
+      return r.text().then(function (x) { if (!r.ok) throw new Error('Яндекс ответил ' + r.status); return (JSON.parse(x) || {}).result; });
+    });
+  }
+  P.moodStation = function (token, mood) {
+    var t = tok(token); if (!tokOk(t)) t = '';
+    var rx = moodTags[mood]; if (!rx) return Promise.resolve({ ok: true, v: [] });
+    var list = stList && Date.now() - stAt < 864e5 ? Promise.resolve(stList) : yaJson('/rotor/stations/list?language=ru', t).then(function (l) { stList = l || []; stAt = Date.now(); return stList; });
+    return list.then(function (l) {
+      var st = (l || []).map(function (x) { return x && x.station; }).filter(function (x) { return x && x.id; });
+      var hit = null;
+      for (var i = 0; i < rx.length && !hit; i++) hit = st.find(function (x) { return x.id.type === 'mood' && (rx[i].test(String(x.id.tag)) || rx[i].test(String(x.name || ''))); }) || null;
+      if (!hit) return { ok: true, v: [] };
+      return yaJson('/rotor/station/' + encodeURIComponent(hit.id.type + ':' + hit.id.tag) + '/tracks?settings2=true', t).then(function (r) {
+        return { ok: true, v: ((r && r.sequence) || []).map(function (x) { return ymTrack(x && x.track); }).filter(Boolean), station: hit.id.type + ':' + hit.id.tag };
+      });
+    }).catch(function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; });
   };
 
   // 0.61 DNA: открытые музыкальные справочники (MusicBrainz, Wikidata, Википедия, Cover Art Archive). Только GET, только эти
