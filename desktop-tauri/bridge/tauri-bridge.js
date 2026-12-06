@@ -313,6 +313,8 @@
   P.perfUnsafe = function () { return invoke('perf_unsafe').catch(function () { return false; }); };
   P.relaunch = function () { return invoke('perf_relaunch').catch(function () {}); };
   P.audioCors = function (u) { return invoke('audio_cors', { url: String(u || '') }).catch(function () { return false; }); };
+  // 0.61 вход через Яндекс не сохранился — сказать человеку (окно «Пульса» при этом остаётся открытым)
+  try { listen('pulse-login', function (v) { if (v && v.ok === false) { try { window.dispatchEvent(new CustomEvent('pulse:msg', { detail: String(v.error || 'Вход не завершился — попробуйте ещё раз') })); } catch (e) {} } }); } catch (e) {}
   P.onPower = function (cb) { return listen('pulse-power', function (v) { cb(!!v); }); };
   // запись CD и «WAV для CD»: звук кусками — сырыми байтами (без перевода в JSON)
   var ab = function (d) { return d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(0); };
@@ -388,6 +390,47 @@
   });
   P.onAiStatus = function () { return function () {}; };
   P.aiStatus = function () { return Promise.resolve(null); };
+
+  // 0.61 рекомендации: похожие треки (/tracks/{id}/similar — тот же метод, что tracks_similar в MarshalX/yandex-music-api).
+  // yandex.js не меняется, поэтому запрос и перевод трека в простой вид — здесь, как в yandex.js (track()).
+  function ymTrack(t) {
+    if (!t || t.available === false || !t.title) return null;
+    var al = (t.albums || [])[0]; var cov = function (u, s) { return u ? 'https://' + String(u).replace('%%', s || '400x400') : ''; };
+    return { id: String(t.id), title: t.title + (t.version ? ' (' + t.version + ')' : ''), artist: (t.artists || []).map(function (a) { return a.name; }).filter(Boolean).join(', '),
+      artists: (t.artists || []).map(function (a) { return { id: String(a.id), name: a.name }; }), album: al ? { id: String(al.id), title: al.title, year: al.year } : null,
+      cover: cov(t.coverUri || (al && al.coverUri)), coverBig: cov(t.coverUri || (al && al.coverUri), '1000x1000'), dur: Math.round((t.durationMs || 0) / 1000),
+      explicit: t.contentWarning === 'explicit', genre: (al && al.genre) || '',
+      lyrics: t.lyricsInfo ? (t.lyricsInfo.hasAvailableSyncLyrics ? 2 : t.lyricsInfo.hasAvailableTextLyrics ? 1 : 0) : null };
+  }
+  P.similarTracks = function (token, id) {
+    var t = tok(token); if (!tokOk(t)) t = '';
+    if (!/^\d+$/.test(String(id || ''))) return Promise.resolve({ ok: false, error: 'не трек Яндекса' });
+    var h = { 'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621', 'Accept-Language': 'ru', 'User-Agent': 'Yandex-Music-API' };
+    if (t) h.Authorization = 'OAuth ' + t;
+    return hfetch('https://api.music.yandex.net/tracks/' + id + '/similar', { method: 'GET', headers: h }).then(function (r) {
+      return r.text().then(function (x) {
+        if (!r.ok) return { ok: false, error: 'Яндекс ответил ' + r.status };
+        var d = null; try { d = JSON.parse(x); } catch (e) { return { ok: false, error: 'не JSON' }; }
+        var res = (d && d.result) || {};
+        return { ok: true, v: (res.similarTracks || []).map(ymTrack).filter(Boolean) };
+      });
+    }, function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; });
+  };
+
+  // 0.61 DNA: открытые музыкальные справочники (MusicBrainz, Wikidata, Википедия, Cover Art Archive). Только GET, только эти
+  // адреса (то же записано в capabilities/main.json), с понятным User-Agent — его требуют правила MusicBrainz и Wikimedia.
+  // Ответ — { ok, status, text } или { ok: false, error }: разбор и ограничение частоты — в services/dna/net.js.
+  var WEB_OK = /^https:\/\/(musicbrainz\.org|coverartarchive\.org|ru\.wikipedia\.org|en\.wikipedia\.org|www\.wikidata\.org|commons\.wikimedia\.org)\//;
+  var webUa = '';
+  P.web = function (u) {
+    u = String(u || '');
+    if (!WEB_OK.test(u)) return Promise.resolve({ ok: false, error: 'адрес не из списка DNA' });
+    var ua = webUa ? Promise.resolve(webUa) : P.version().then(function (v) { webUa = 'Pulse/' + String((v && v.version) || '0').replace(/[^\w.]/g, '') + ' ( pulsmusic.ru@gmail.com )'; return webUa; });
+    return ua.then(function (agent) {
+      return T.http.fetch(u, { method: 'GET', headers: { 'User-Agent': agent, 'Api-User-Agent': agent, Accept: 'application/json', Origin: '' }, connectTimeout: 15000 });
+    }).then(function (r) { return r.text().then(function (t) { return { ok: r.status >= 200 && r.status < 300, status: r.status, text: t, retry: r.headers && r.headers.get ? r.headers.get('retry-after') : null }; }); },
+      function (e) { return { ok: false, status: 0, error: String((e && e.message) || e).slice(0, 200) }; });
+  };
 
   window.pulse = P;
 })();

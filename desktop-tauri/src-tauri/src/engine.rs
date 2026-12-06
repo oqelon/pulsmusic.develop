@@ -493,14 +493,14 @@ fn own_file(url: &str) -> Option<(String, String)> {
         crate::localfile::Src::Slice { ext, wav: false, .. } => ext.trim_start_matches('.').to_lowercase(),
         _ => return None,
     };
-    matches!(ext.as_str(), "dsf" | "dff" | "ape" | "wv").then_some((id, ext))
+    matches!(ext.as_str(), "dsf" | "dff" | "ape" | "wv" | "sacd").then_some((id, ext))   // 0.61 sacd — SACD ISO (виртуальный DFF)
 }
 
 fn open_track(url: &str) -> Result<(Track, f64), (String, String)> {
     if let Some((id, ext)) = own_file(url) {
         let src = crate::localfile::get(&id).ok_or_else(|| ("missing".to_string(), "файл больше не в списке".to_string()))?;
         let o = crate::localfile::Opened::open(&src).map_err(|e| ("missing".to_string(), e.to_string()))?;
-        let (body, sr, dur) = if ext == "dsf" || ext == "dff" {
+        let (body, sr, dur) = if ext == "dsf" || ext == "dff" || ext == "sacd" {
             let r = crate::dsd::Reader::open(Box::new(LocalSource { o, pos: 0 })).map_err(|e| ("unsupported".to_string(), format!("DSD: {e}")))?;
             let (sr, dur) = (r.out_rate(), r.info.duration());
             (Body::Dsd(r), sr, dur)

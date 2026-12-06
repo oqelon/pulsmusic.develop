@@ -671,6 +671,18 @@ fn year(s: &str) -> String { let b = s.as_bytes(); (0..b.len().saturating_sub(3)
 fn nice(d: &str) -> String { let b = base(d); if let Some(x) = b.strip_suffix(VSEP) { let l = x.to_lowercase(); if l.ends_with(".iso") { x[..x.len() - 4].to_string() } else { x.to_string() } } else { b.to_string() } }
 fn tag<'a>(t: &'a Map<String, Value>, k: &str) -> &'a str { t.get(k).and_then(|v| v.as_str()).unwrap_or("") }
 fn or<'a>(a: &'a str, b: &'a str) -> &'a str { if a.is_empty() { b } else { a } }
+/// SACD ISO: частота, каналы, длительность области, сжатие, тексты диска и CUE с треками (sacd.rs)
+fn sacd_meta(p: &str, vfs: &Map<String, Value>) -> Value {
+    let src = vfs.get(p).and_then(|v| v["src"].as_str()).unwrap_or("").to_string();
+    let d = match File::open(&src).map_err(|e| e.to_string()).and_then(|mut f| crate::sacd::probe(&mut f)) { Ok(d) => d, Err(e) => return json!({ "codec": "SACD", "tags": {}, "err": e }) };
+    let Some(a) = d.best() else { return json!({ "codec": "SACD", "tags": {}, "err": "в образе нет звуковой области" }) };
+    let mut m = Meta { codec: format!("DSD64 SACD{}{}", if a.multi { " многоканальный" } else { "" }, if a.dst() { " (DST)" } else { "" }), sr: a.fs, ch: a.channels as u32, bits: 1, dur: a.total_frames as f64 / 75.0, ..Default::default() };
+    if !d.title.is_empty() { m.tags.insert("ALBUM".into(), d.title.clone()); }
+    if !d.artist.is_empty() { m.tags.insert("ALBUMARTIST".into(), d.artist.clone()); m.tags.insert("ARTIST".into(), d.artist.clone()); }
+    if d.year > 1900 { m.tags.insert("DATE".into(), d.year.to_string()); }
+    m.tags.insert("CUESHEET".into(), crate::sacd::cue_of(&d, a, "SACD.sacd"));
+    meta_json(&m, String::new())
+}
 fn meta_json(m: &Meta, cov: String) -> Value {
     json!({ "codec": m.codec, "sr": m.sr, "ch": m.ch, "bits": m.bits, "dur": m.dur, "kbps": m.kbps, "vbr": m.vbr, "tags": m.tags, "pv": PV, "cov": cov, "covType": m.pic.as_ref().map(|p| p.ty) })
 }
@@ -751,6 +763,12 @@ impl Lib {
                 None => { (cx.progress)(0, 0, base(&x.p)); iso_list(Path::new(&x.p)).unwrap_or_else(|e| { (cx.log)(format!("своя музыка: образ не прочитан — {}: {e}", base(&x.p))); vec![] }) }
             };
             isoc.insert(x.p.clone(), json!({ "m": x.m, "s": x.s, "items": items.iter().map(|i| json!({ "rel": i.rel, "off": i.off, "size": i.size })).collect::<Vec<_>>() }));
+            // 0.61 SACD ISO: внутри нет файловой системы со звуком — смотрим оглавление SACD. Область образа становится
+            // одним виртуальным файлом DSD (sacd.rs), треки — разметкой CUE на нём (как у образа с CUE)
+            if !items.iter().any(|i| { let e = ext_of(&i.rel); audio_codec(&e).is_some() || e == "cue" }) {
+                let is = File::open(&x.p).ok().and_then(|mut f| crate::sacd::is_sacd(&mut f)).is_some();
+                if is { let vp = format!("{}{VSEP}SACD.sacd", x.p); vfs.insert(vp.clone(), json!({ "src": x.p, "off": 0, "size": 0, "sacd": true })); if !hid.contains(&vp) { extra.push(Ent { p: vp, m: x.m, s: x.s, vd: None }); } }
+            }
             for it in items {
                 let vp = format!("{}{VSEP}{}", x.p, it.rel); let ext = ext_of(&it.rel);
                 if audio_codec(&ext).is_some() && ext != "ape" && ext != "wv" { vfs.insert(vp.clone(), json!({ "src": x.p, "off": it.off, "size": it.size })); if !hid.contains(&vp) { extra.push(Ent { p: vp, m: x.m, s: it.size, vd: None }); } }
@@ -793,6 +811,7 @@ impl Lib {
             let old = old_cache.get(&x.p).filter(|o| o["m"].as_f64() == Some(x.m) && o["s"].as_u64() == Some(x.s) && o["meta"]["pv"].as_u64() == Some(PV)).map(|o| o["meta"].clone());
             let mut m = match old { Some(m) => m, None => {
                 let ext = if vfs.get(&x.p).map(|v| v["wav"].as_bool() == Some(true)).unwrap_or(false) { "wav".to_string() } else { ext_of(x.p.split(VSEP).last().unwrap_or(&x.p)) };
+                if ext == "sacd" { sacd_meta(&x.p, &vfs) } else {
                 match open_r(&x.p, &vfs) {
                     Some((mut r, n)) => {
                         if ext == "dsf" || ext == "dff" {
@@ -808,6 +827,7 @@ impl Lib {
                     }
                     None if vfs.get(&x.p).map(|v| v["wav"].as_bool() == Some(true)).unwrap_or(false) => { let n = vfs[&x.p]["size"].as_f64().unwrap_or(0.0); json!({ "codec": "CD", "sr": 44100, "ch": 2, "bits": 16, "dur": n / 176400.0, "kbps": 1411, "vbr": false, "tags": {}, "pv": PV, "cov": "", "covType": null }) }
                     None => json!({ "codec": audio_codec(&ext).unwrap_or(""), "tags": {}, "err": "не открылся" }),
+                }
                 }
             } };
             if vfs.get(&x.p).map(|v| v["wav"].as_bool() == Some(true)).unwrap_or(false) { m["codec"] = json!("CD"); }

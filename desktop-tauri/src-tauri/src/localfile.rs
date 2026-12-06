@@ -80,21 +80,30 @@ pub fn wav_head(n: u64) -> [u8; 44] {
 }
 
 /// Открытый источник: длина и чтение куска с любого места.
-pub struct Opened { pub len: u64, f: File, off: u64, head: Option<[u8; 44]> }
+pub struct Opened { pub len: u64, f: File, off: u64, head: Option<[u8; 44]>, v: Option<Box<crate::sacd::AreaFile<File>>> }
 impl Opened {
     pub fn open(s: &Src) -> std::io::Result<Opened> {
         match s {
-            Src::File(p) => { let f = File::open(p)?; let len = f.metadata()?.len(); Ok(Opened { len, f, off: 0, head: None }) }
+            Src::File(p) => { let f = File::open(p)?; let len = f.metadata()?.len(); Ok(Opened { len, f, off: 0, head: None, v: None }) }
+            // 0.61 SACD ISO: область образа — виртуальный файл DSDIFF (sacd.rs), читает его тот же dsd::Reader
+            Src::Slice { src, ext, .. } if ext.eq_ignore_ascii_case("sacd") => {
+                let a = crate::sacd::AreaFile::open(File::open(src)?, None).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+                Ok(Opened { len: a.len(), f: File::open(src)?, off: 0, head: None, v: Some(Box::new(a)) })
+            }
             Src::Slice { src, off, size, wav, .. } => {
                 let f = File::open(src)?;
                 let real = f.metadata()?.len();
                 let size = (*size).min(real.saturating_sub(*off));
                 let head = if *wav { Some(wav_head(size)) } else { None };
-                Ok(Opened { len: size + if *wav { 44 } else { 0 }, f, off: *off, head })
+                Ok(Opened { len: size + if *wav { 44 } else { 0 }, f, off: *off, head, v: None })
             }
         }
     }
     pub fn read(&mut self, mut pos: u64, n: u64) -> std::io::Result<Vec<u8>> {
+        if let Some(v) = self.v.as_mut() {
+            let end = (pos + n).min(self.len); if pos >= end { return Ok(Vec::new()); }
+            v.seek(SeekFrom::Start(pos))?; let mut out = vec![0u8; (end - pos) as usize]; v.read_exact(&mut out)?; return Ok(out);
+        }
         let mut out = Vec::with_capacity(n as usize);
         let end = (pos + n).min(self.len);
         if let Some(h) = &self.head {

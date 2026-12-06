@@ -23,6 +23,7 @@ mod library;
 mod localfile;
 mod migrate;
 mod resp;
+mod sacd;
 mod secrets;
 mod updater;
 mod yastream;
@@ -209,6 +210,12 @@ fn token_from_url(u: &str) -> Option<String> {
 // client_id). Когда Яндекс возвращает на адрес с access_token, программа сама забирает токен — копировать и вставлять
 // ничего не нужно. Окно входа — обычная страница Яндекса, доступа к программе у неё нет; токен сохраняется в
 // Связку ключей, окно «Пульса» открывается заново и входит с ним.
+// 0.61 Причина вылета после входа: окно «Пульса» пересоздаётся (токен передаётся в окно только при его открытии),
+// а между закрытием старого и открытием нового у программы не оставалось ни одного окна — Tauri в этот момент
+// завершает программу (ExitRequested без кода), и новое окно уже не открывалось. Теперь на время пересоздания
+// выход отменяется (RELOGIN, см. run()), токен сохраняется не в обработчике навигации (там нельзя долго ждать —
+// Связка ключей может спросить разрешение), а в отдельном потоке; повторный адрес с токеном не обрабатывается.
+static RELOGIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[tauri::command]
 async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("login") { let _ = w.show(); let _ = w.set_focus(); return Ok(()); }
@@ -222,21 +229,31 @@ async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
         .on_navigation(move |u| {
             let Some(t) = token_from_url(u.as_str()) else { return true };
             if done.swap(true, Ordering::SeqCst) { return false; }
-            let saved = token_set(h.clone(), t).is_ok();
             let h2 = h.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Some(w) = h2.get_webview_window("login") { let _ = w.close(); }
-                if !saved { return; }
-                // окно «Пульса» — заново: токен передаётся в окно только при его открытии
-                if let Some(m) = h2.get_webview_window("main") { let _ = m.destroy(); }
-                let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(300))).await;
-                let _ = open_ui(h2.clone()).await;
-            });
+            tauri::async_runtime::spawn(async move { finish_login(h2, t).await; });
             false
         })
         .build()
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+async fn finish_login(app: tauri::AppHandle, t: String) {
+    let a = app.clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || token_set(a, t)).await.map(|r| r.is_ok()).unwrap_or(false);
+    if !saved {
+        // не сохранился — окно «Пульса» остаётся, человеку — понятное сообщение (без подробностей об ошибке)
+        if let Some(w) = app.get_webview_window("login") { let _ = w.close(); }
+        let _ = tauri::Emitter::emit(&app, "pulse-login", serde_json::json!({ "ok": false, "error": "Не удалось сохранить вход на этом компьютере. Попробуйте ещё раз" }));
+        return;
+    }
+    RELOGIN.store(true, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window("login") { let _ = w.close(); }
+    if let Some(m) = app.get_webview_window("main") { let _ = m.destroy(); }
+    let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(300))).await;
+    let mut ok = open_ui(app.clone()).await.is_ok();
+    if !ok { let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(700))).await; ok = open_ui(app.clone()).await.is_ok(); }
+    RELOGIN.store(false, Ordering::SeqCst);
+    if !ok { eprintln!("[pulse] вход: окно не открылось"); app.exit(0); }
 }
 
 #[tauri::command]
@@ -314,7 +331,7 @@ fn win_save(app: &tauri::AppHandle, w: &tauri::WebviewWindow) {
     let _ = std::fs::write(d.join("window.json"), v.to_string());
 }
 
-const EXT_HOSTS: [&str; 6] = ["yandex.ru", "yandex.com", "github.com", "lrclib.net", "oqelon.github.io", "t.me"];
+const EXT_HOSTS: [&str; 10] = ["yandex.ru", "yandex.com", "github.com", "lrclib.net", "oqelon.github.io", "t.me", "wikipedia.org", "wikidata.org", "wikimedia.org", "musicbrainz.org"];
 static NAV_LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
 fn nav_guard(app: &tauri::AppHandle, u: &tauri::Url) -> bool {
     let host = u.host_str().unwrap_or("");
@@ -323,7 +340,8 @@ fn nav_guard(app: &tauri::AppHandle, u: &tauri::Url) -> bool {
         || (matches!(u.scheme(), "http" | "https") && host == "tauri.localhost");
     if own { return true; }
     let ext = u.scheme() == "https" && EXT_HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")));
-    let short: String = u.as_str().chars().take(160).collect();
+    // в журнал — без ?query и #fragment: в них бывают токены и коды входа (0.61)
+    let short: String = format!("{}://{}{}", u.scheme(), host, u.path()).chars().take(160).collect();
     eprintln!("[pulse] переход окна остановлен: {short}{}", if ext { " (открыт в браузере)" } else { "" });
     if let Ok(mut l) = NAV_LOG.lock() { l.push(format!("{} {short}{}", chrono_now(), if ext { " → в браузере" } else { "" })); let n = l.len(); if n > 40 { l.drain(..n - 40); } }
     if ext { use tauri_plugin_opener::OpenerExt; let _ = app.opener().open_url(u.as_str(), None::<&str>); }
@@ -776,6 +794,8 @@ pub fn run() {
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {
             tauri::RunEvent::Exit => { cd::on_exit(); updater::on_exit(); }
+            // окна закрылись сами (не «Выход» из меню): если это пересоздание окна после входа — не выходим
+            tauri::RunEvent::ExitRequested { code: None, api, .. } if RELOGIN.load(Ordering::SeqCst) => api.prevent_exit(),
             // нажали на значок в Dock, а окна нет — открыть «Пульс» (в тестовой сборке окно открывается из лаборатории)
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { has_visible_windows: false, .. } if RELEASE => { let h = app.clone(); tauri::async_runtime::spawn(async move { let _ = open_ui(h).await; }); }

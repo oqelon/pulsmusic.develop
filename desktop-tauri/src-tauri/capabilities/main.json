@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Окно «Пульса» (этап 4): свои команды звука и токена; запросы — только к Яндексу и LRCLIB (тексты); ссылки открываются в браузере; во весь экран. Файлов и системы окно не видит. Шапка окна: таскание, свернуть / развернуть / закрыть.",
+  "description": "Окно «Пульса» (этап 4): свои команды звука и токена; запросы — только к Яндексу, LRCLIB (тексты) и открытым музыкальным справочникам для DNA (MusicBrainz, Cover Art Archive, Wikidata, Википедия, Wikimedia Commons); ссылки открываются в браузере; во весь экран. Файлов и системы окно не видит. Шапка окна: таскание, свернуть / развернуть / закрыть.",
   "windows": [
     "main"
   ],
@@ -30,6 +30,24 @@
         },
         {
           "url": "https://lrclib.net"
+        },
+        {
+          "url": "https://musicbrainz.org"
+        },
+        {
+          "url": "https://coverartarchive.org"
+        },
+        {
+          "url": "https://ru.wikipedia.org"
+        },
+        {
+          "url": "https://en.wikipedia.org"
+        },
+        {
+          "url": "https://www.wikidata.org"
+        },
+        {
+          "url": "https://commons.wikimedia.org"
         }
       ]
     },
