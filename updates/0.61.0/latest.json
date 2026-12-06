@@ -1,0 +1,20 @@
+{
+  "version": "0.61.0",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.61.0/pulse-app-0.61.0.zip",
+  "sha256": "3a35c09601d69b66161f6de6e4efd7cc596fbdbfd07588bd79e1b3c735585c32",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-12-06",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "DNA трека и исполнителя: история, участники, факты и тексты редакции — в меню трека, в большом плеере и на странице исполнителя",
+    "«Мой пульс» работает на собственных рекомендациях «Пульса»: без повторов за сессию, разнообразнее, учитывает лайки, пропуски и дослушивания",
+    "Радио по треку и радио исполнителя, а в меню — «Не предлагать исполнителя»",
+    "Облачная копия аккаунта: шапка, статистика, достижения, плейлисты, любимые исполнители и оформление возвращаются после переустановки",
+    "Вход через Яндекс больше не закрывает программу",
+    "SACD ISO в медиатеке: стерео и многоканальные образы; для образов со сжатием DST — понятное сообщение"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "jConm7DnmYlTQVyTADatvhvxRZFVYUrjWamLuVKNHtnLyAAkdJ8YgmT3W9gXjf+dKDHCNHN8Ubx9cHfBCptSAA=="
+}
