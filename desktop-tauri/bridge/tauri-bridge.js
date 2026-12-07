@@ -215,6 +215,51 @@
 
   var win = function () { return T.window && T.window.getCurrentWindow ? T.window.getCurrentWindow() : null; };
   P.platform = MAC ? 'darwin' : WIN ? 'win32' : 'linux';
+
+  // 0.63 мини-плеер: окно mini.html (Rust mini_open) — пульт. Сюда шлём ему состояние (pulse-mini), от него получаем
+  // команды (pulse-mini-cmd): hello — прислать состояние заново, prev / toggle / next / open — для плеера (App.jsx)
+  (function () {
+    var TE = T.event, cbs = [], last = null;
+    P.miniOpen = function () { return invoke('mini_open').then(function () { return { ok: true }; }).catch(function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }); };
+    P.miniState = function (s) { last = s; if (TE && TE.emitTo) TE.emitTo('mini', 'pulse-mini', s).catch(function () {}); };
+    P.showMain = function () { try { var w = T.window.getCurrentWindow(); w.unminimize().catch(function () {}); w.show().catch(function () {}); w.setFocus().catch(function () {}); } catch (e) {} };
+    P.onMiniCmd = function (cb) { cbs.push(cb); return function () { cbs = cbs.filter(function (x) { return x !== cb; }); }; };
+    if (TE && TE.listen) TE.listen('pulse-mini-cmd', function (e) {
+      var c = e && e.payload && e.payload.cmd;
+      if (c === 'hello') { if (last) P.miniState(last); return; }
+      cbs.forEach(function (f) { try { f(c); } catch (x) {} });
+    }).catch(function () {});
+  })();
+
+  // 0.63 масштаб под окно: интерфейс сохраняет пропорции на любом экране — от маленького окна до телевизора. Весь
+  // интерфейс увеличивается или уменьшается целиком (масштаб страницы, как Ctrl +/−), чтобы окно вмещало то же, что
+  // окно 1280×800 при обычном масштабе: z = min(ширина / 1280, высота / 800) в логических точках. Лишняя ширина или
+  // высота (широкий монитор, вертикальный экран) достаётся раскладке, как раньше. --pz на <html> — для того, что должно
+  // остаться размером с системные кнопки окна (светофор Mac, кнопки Windows, полоса перетаскивания).
+  // Выключается в настройках («Масштаб под размер окна») — тогда обычный масштаб 1.
+  (function () {
+    var TW = window.__TAURI__ && window.__TAURI__.window, TV = window.__TAURI__ && window.__TAURI__.webview;
+    var REF_W = 1280, REF_H = 800, cur = 1, on = true, tm = 0;
+    try { on = localStorage.getItem('pulse.fit') !== '0'; } catch (e) {}
+    P.fitZoom = function (lw, lh, enabled) { if (!enabled || !(lw > 0) || !(lh > 0)) return 1; var z = Math.min(lw / REF_W, lh / REF_H); return Math.max(0.2, Math.min(6, Math.round(z * 1000) / 1000)); };
+    var setPz = function (z) { try { document.documentElement.style.setProperty('--pz', String(z)); } catch (e) {} };
+    setPz(1);
+    if (!TW || !TV || !TV.getCurrentWebview) { P.setFit = function () {}; P.getFit = function () { return false; }; return; }
+    var w = TW.getCurrentWindow(), wv = TV.getCurrentWebview();
+    var apply = function () {
+      Promise.all([w.innerSize(), w.scaleFactor()]).then(function (r) {
+        var z = P.fitZoom(r[0].width / r[1], r[0].height / r[1], on);
+        if (Math.abs(z - cur) < 0.004) return;
+        cur = z; setPz(z);
+        return wv.setZoom(z);
+      }).catch(function () {});   // нет разрешения или окна — остаётся обычный масштаб
+    };
+    try { w.onResized(function () { clearTimeout(tm); tm = setTimeout(apply, 30); }); } catch (e) {}
+    try { w.onScaleChanged(function () { apply(); }); } catch (e) {}
+    P.setFit = function (v) { on = !!v; try { localStorage.setItem('pulse.fit', on ? '1' : '0'); } catch (e) {} cur = -1; apply(); };
+    P.getFit = function () { return on; };
+    apply();
+  })();
   // как app:version в Electron — функция, возвращающая обещание (Program.jsx вызывает window.pulse.version())
   P.version = function () { return invoke('app_version').catch(function () { return { version: '0.38.0 (Tauri)' }; }); };
   P.initialToken = token0;
@@ -362,10 +407,10 @@
       // не сжимает кнопку, нет скруглений и теней), цвета — по теме: тёмная — светлые значки, светлая — тёмные
       var css = document.createElement('style');
       var B0 = 'body .pulse-cap>button.pc', B = 'html ' + B0;
-      css.textContent = 'html body .pulse-cap{position:fixed!important;top:0!important;right:0!important;height:40px!important;display:flex!important;z-index:2147483000!important;-webkit-app-region:no-drag;user-select:none;-webkit-user-select:none;pointer-events:auto}' +
-        B + '{all:unset;box-sizing:border-box!important;position:relative!important;width:46px!important;height:40px!important;display:flex!important;align-items:center!important;justify-content:center!important;color:#e4e4e8!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;transform:none!important;cursor:default!important;transition:background-color .1s linear,color .1s linear!important}' +
+      css.textContent = 'html body .pulse-cap{position:fixed!important;top:0!important;right:0!important;height:calc(40px / var(--pz,1))!important;display:flex!important;z-index:2147483000!important;-webkit-app-region:no-drag;user-select:none;-webkit-user-select:none;pointer-events:auto}' +
+        B + '{all:unset;box-sizing:border-box!important;position:relative!important;width:calc(46px / var(--pz,1))!important;height:calc(40px / var(--pz,1))!important;display:flex!important;align-items:center!important;justify-content:center!important;color:#e4e4e8!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;transform:none!important;cursor:default!important;transition:background-color .1s linear,color .1s linear!important}' +
         B + '::before,' + B + '::after{content:none!important;display:none!important}' +   // стеклянный блик кнопок «Пульса» (::after) сюда не нужен
-        B + ' svg{width:10px;height:10px;display:block;overflow:visible;shape-rendering:crispEdges;pointer-events:none}' +
+        B + ' svg{width:calc(10px / var(--pz,1));height:calc(10px / var(--pz,1));display:block;overflow:visible;shape-rendering:crispEdges;pointer-events:none}' +
         B + ' svg *{fill:none;stroke:currentColor;stroke-width:1;vector-effect:non-scaling-stroke}' +
         B + ':hover{background:rgba(255,255,255,.08)!important;color:#fff!important}' + B + ':active{background:rgba(255,255,255,.05)!important;transform:none!important}' +
         B + '.x:hover{background:#c42b1c!important;color:#fff!important}' + B + '.x:active{background:#b33228!important}' +
@@ -476,6 +521,19 @@
     }).then(function (r) { return r.text().then(function (t) { return { ok: r.status >= 200 && r.status < 300, status: r.status, text: t, retry: r.headers && r.headers.get ? r.headers.get('retry-after') : null }; }); },
       function (e) { return { ok: false, status: 0, error: String((e && e.message) || e).slice(0, 200) }; });
   };
+
+  // 0.63 «Поделиться картинкой»: обложка из Яндекса — данными (иначе холст «испачкан» чужой картинкой и не сохраняется),
+  // готовая картинка — в файл через окно «Сохранить»
+  P.coverData = function (u) {
+    u = String(u || '');
+    if (!/^https:\/\/[a-z0-9.-]+\.yandex\.net\//.test(u)) return Promise.resolve('');
+    return T.http.fetch(u, { method: 'GET', connectTimeout: 15000 }).then(function (r) {
+      if (!r.ok) return '';
+      var ct = (r.headers && r.headers.get && r.headers.get('content-type')) || 'image/jpeg';
+      return r.arrayBuffer().then(function (ab) { var b = new Uint8Array(ab), s = ''; for (var i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return 'data:' + ct + ';base64,' + btoa(s); });
+    }).catch(function () { return ''; });
+  };
+  P.saveImage = function (name, bytes) { return invoke('save_image', { name: String(name || ''), data: Array.from(bytes || []) }).then(function (ok) { return { ok: !!ok }; }).catch(function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }); };
 
   window.pulse = P;
 })();

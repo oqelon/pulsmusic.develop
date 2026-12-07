@@ -17,6 +17,7 @@ unzip -q "$ZIP" yandex.js -d "$TMP"
 if [ -f app-dist.zip ]; then unzip -q app-dist.zip 'dist/*' -d "$TMP"; echo "интерфейс: app-dist.zip (сборка для Tauri)"; else unzip -q "$ZIP" 'dist/*' -d "$TMP"; echo "интерфейс: $ZIP"; fi
 cp -R "$TMP/dist/." ui/
 cp ui-extra/lab.html ui/lab.html
+cp ui-extra/mini.html ui/mini.html; cp ui-extra/mini.js ui/mini.js   # 0.63 мини-плеер
 # этап 4: мост window.pulse для Tauri (тот же yandex.js из этого выпуска, запросы через tauri-plugin-http)
 node bridge/build.mjs "$TMP/yandex.js" ui
 rm -rf "$TMP"

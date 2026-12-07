@@ -109,6 +109,18 @@ async fn save_report(app: tauri::AppHandle, text: String) -> Result<bool, String
     Ok(true)
 }
 
+/// 0.63 «Поделиться картинкой»: сохранить готовую картинку трека (JPEG от окна) туда, куда выберет человек
+#[tauri::command]
+async fn save_image(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<bool, String> {
+    if data.is_empty() || data.len() > 20 * 1024 * 1024 { return Err("картинка пустая или слишком большая".into()); }
+    let safe: String = name.chars().filter(|c| c.is_alphanumeric() || " -_.,()".contains(*c)).take(80).collect();
+    let fname = if safe.trim().is_empty() { "Пульс.jpg".to_string() } else { format!("{}.jpg", safe.trim()) };
+    let Some(fp) = app.dialog().file().set_title("Сохранить картинку").set_file_name(fname).add_filter("Картинка JPEG", &["jpg", "jpeg"]).blocking_save_file() else { return Ok(false) };
+    let p = fp.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&p, data).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 #[tauri::command(async)]
 fn env_info(app: tauri::AppHandle) -> serde_json::Value {
     let mut os_ver = String::new();
@@ -272,7 +284,8 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
         .title("Пульс")
         .inner_size(w, h)
         .position(x, y)
-        .min_inner_size(1040.0, 680.0)
+        // 0.63 интерфейс масштабируется под окно (мост: масштаб страницы), поэтому окно может быть и маленьким
+        .min_inner_size(480.0, 300.0)
         .initialization_script(format!("window.__PULSE_TOKEN__ = {tok}; window.__PULSE_TOKEN_INFO__ = {info}; {mig}"))
         // как hardenWindow в Electron-версии (security.js): окно «Пульса» никуда не уходит со своей страницы —
         // случайный переход (перетащенная картинка, ссылка) перезагрузил бы интерфейс. Ссылки наружу — в браузер.
@@ -287,8 +300,39 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
     let b = b.decorations(false).shadow(true);
     let win = b.build().map_err(|e| e.to_string())?;
     if max { let _ = win.maximize(); }
+    // 0.63 сразу нужный масштаб, чтобы первый кадр не мигал обычным (мост дальше следит за размером окна сам; если масштаб
+    // под окно выключен в настройках, мост вернёт 1)
+    if !max { let z = (w / 1280.0).min(h / 800.0).clamp(0.2, 6.0); let _ = win.set_zoom(z); }
     // закрытие — запомнить размер и место (как window.json в Electron-версии)
-    { let w2 = win.clone(); let a2 = app.clone(); win.on_window_event(move |e| { if matches!(e, tauri::WindowEvent::CloseRequested { .. }) { win_save(&a2, &w2); } }); }
+    // 0.63 вместе с главным окном закрывается и мини-плеер (иначе программа осталась бы жить в одном маленьком окне)
+    { let w2 = win.clone(); let a2 = app.clone(); win.on_window_event(move |e| { if matches!(e, tauri::WindowEvent::CloseRequested { .. }) { win_save(&a2, &w2); if let Some(m) = a2.get_webview_window("mini") { let _ = m.close(); } } }); }
+    Ok(())
+}
+
+/// 0.63 мини-плеер: маленькое окно поверх остальных (mini.html — пульт к главному окну, само ничего не играет).
+/// Без рамки, не в панели задач, у правого нижнего края экрана, на котором главное окно. Уже открыт — выходит вперёд.
+#[tauri::command]
+async fn mini_open(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("mini") { let _ = w.show(); let _ = w.set_focus(); return Ok(()); }
+    let (w, h) = (400.0_f64, 96.0_f64);
+    let mut b = WebviewWindowBuilder::new(&app, "mini", WebviewUrl::App("mini.html".into()))
+        .title("Пульс — мини-плеер")
+        .inner_size(w, h)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .decorations(false)
+        .shadow(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible_on_all_workspaces(true);
+    if let Some(m) = app.get_webview_window("main").and_then(|m| m.current_monitor().ok().flatten()) {
+        let sf = m.scale_factor(); let p = m.position(); let z = m.size();
+        let x = p.x as f64 / sf + z.width as f64 / sf - w - 24.0;
+        let y = p.y as f64 / sf + z.height as f64 / sf - h - 80.0;
+        b = b.position(x.max(0.0), y.max(0.0));
+    }
+    b.build().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -789,7 +833,7 @@ pub fn run() {
                 responder.respond(r);
             });
         })
-        .invoke_handler(tauri::generate_handler![pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version])
+        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version])
         .build(tauri::generate_context!())
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {

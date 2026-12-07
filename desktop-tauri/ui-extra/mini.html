@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- 0.63 мини-плеер «Пульса»: маленькое окно поверх других программ. Само ничего не играет — это пульт:
+     состояние приходит из главного окна (событие pulse-mini), кнопки отправляют туда команды (pulse-mini-cmd). -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: pulsefile: http://pulsefile.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>Пульс — мини-плеер</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #171717; color: #fff; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default;
+    font: 500 14px/20px "Pulse Sans", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .m { height: 100%; display: flex; align-items: center; gap: 14px; padding: 0 14px 0 16px; box-sizing: border-box; }
+  .cv { width: 64px; height: 64px; flex: none; border-radius: 16px; background: #262626 center / cover no-repeat; }
+  .tx { flex: 1; min-width: 0; }
+  .tx b, .tx span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tx b { font-size: 15px; line-height: 21px; font-weight: 600; }
+  .tx span { color: #8e8e93; }
+  .bar { margin-top: 8px; height: 3px; border-radius: 2px; background: #333; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #fff; border-radius: 2px; }
+  .ct { display: flex; align-items: center; gap: 2px; flex: none; }
+  button { all: unset; box-sizing: border-box; width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; color: #fff; transition: background .12s; }
+  button:hover { background: rgba(255,255,255,.08); }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  button.pl { width: 44px; height: 44px; border-radius: 22px; background: #fff; color: #0a0a0a; margin: 0 2px; }
+  button.pl:hover { background: #e5e5e5; }
+  button svg { width: 20px; height: 20px; fill: currentColor; pointer-events: none; }
+  .x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 12px; opacity: 0; color: #8e8e93; }
+  .x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  body:hover .x { opacity: 1; } .x:hover { color: #fff; }
+  .empty .tx b { color: #8e8e93; font-weight: 500; }
+</style>
+</head>
+<body>
+  <div class="m" id="m" data-tauri-drag-region>
+    <div class="cv" id="cv" data-tauri-drag-region title="Двойной щелчок — открыть «Пульс»"></div>
+    <div class="tx" data-tauri-drag-region title="Двойной щелчок — открыть «Пульс»"><b id="tt" data-tauri-drag-region>Ничего не играет</b><span id="ar" data-tauri-drag-region>«Пульс»</span><div class="bar" data-tauri-drag-region><i id="pr"></i></div></div>
+    <div class="ct">
+      <button id="prev" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 6v12z"/></svg></button>
+      <button id="play" class="pl" aria-label="Играть"><svg viewBox="0 0 24 24" id="pi"><path d="M8 5v14l11-7z"/></svg></button>
+      <button id="next" aria-label="Дальше"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM14.5 12 6 18V6z"/></svg></button>
+    </div>
+  </div>
+  <button class="x" id="x" aria-label="Закрыть мини-плеер"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
+  <script src="mini.js"></script>
+</body>
+</html>
