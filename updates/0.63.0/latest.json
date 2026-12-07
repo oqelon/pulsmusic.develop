@@ -1,0 +1,21 @@
+{
+  "version": "0.63.0",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.63.0/pulse-app-0.63.0.zip",
+  "sha256": "0b67f247d55494f4c73360c6dd0010d9b28d1bb63ba5543c8e6c572aa4c26429",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-12-07",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Мини-плеер поверх окон — в меню «Ещё» большого плеера",
+    "Интерфейс сохраняет пропорции на любом экране — от маленького окна до телевизора",
+    "Новая страница «Пульс PRO» и новые значки разработчика и подтверждённых",
+    "Фигуры PRO в интерфейсе: обложки без картинки, аватар и шапка профиля по умолчанию, загрузка",
+    "Будильник, плавная пауза и «Поделиться картинкой» для трека",
+    "Карта «когда вы слушаете» в статистике, «Убрать всё после этого» в очереди, новые действия в Ctrl K",
+    "Главная: новые плитки «Жанры и настроения» и пустая «Твоя неделя»; синхронизация «Любимого» — с числом изменений"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "8oKHHsAJAwLdumSZIPaSMV1ivlFnIuMvipr3f6zIUQG/6URrkXz4t5+FVTKx8rMPYs2OME10Nv/Q1PHcOyAMCQ=="
+}
