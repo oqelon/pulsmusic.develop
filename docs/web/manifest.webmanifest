@@ -1,0 +1,21 @@
+{
+  "name": "Пульс",
+  "short_name": "Пульс",
+  "description": "Музыка «Пульса» на телефоне: ваша Яндекс Музыка, «Стопка», сообщения и статистика",
+  "lang": "ru",
+  "dir": "ltr",
+  "id": "/web/",
+  "start_url": "/web/?source=pwa",
+  "scope": "/web/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

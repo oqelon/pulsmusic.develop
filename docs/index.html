@@ -121,6 +121,7 @@ footer a { text-decoration: none; }
     <nav aria-label="Разделы">
       <a href="#features">Возможности</a>
       <a href="#download">Скачать</a>
+      <a href="/web/">Веб-версия</a>
       <a href="https://github.com/oqelon/pulsmusic.develop/releases" rel="noopener">Все версии</a>
     </nav>
     <div class="grow"></div>
@@ -240,7 +241,10 @@ footer a { text-decoration: none; }
     if (id !== 'c-win') { $('g-hero').textContent = 'Для Windows'; }
   };
   const ua = navigator.userAgent;
-  if (/Windows/i.test(ua)) pick('c-win');
+  // телефон или планшет: «Пульс» открывается прямо в браузере (pulsmusic.ru/web) — его можно добавить на экран «Домой»
+  const phone = /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (phone) { $('b-hero').href = '/web/'; $('t-hero').textContent = 'Открыть «Пульс»'; $('g-hero').textContent = 'Для компьютера'; }
+  else if (/Windows/i.test(ua)) pick('c-win');
   else if (/Mac OS X|Macintosh/i.test(ua) && !/Mobile/i.test(ua)) {
     const d = navigator.userAgentData;
     if (d && d.getHighEntropyValues) d.getHighEntropyValues(['architecture']).then((v) => pick(v.architecture === 'x86' ? 'c-intel' : 'c-arm')).catch(() => pick('c-arm'));

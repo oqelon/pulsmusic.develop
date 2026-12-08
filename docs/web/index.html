@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru" style="background:#0a0a0a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: blob:; media-src https: blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://pulse-online.pulsmusic.workers.dev wss://pulse-online.pulsmusic.workers.dev https://lrclib.net https://musicbrainz.org https://coverartarchive.org https://ru.wikipedia.org https://en.wikipedia.org https://www.wikidata.org https://commons.wikimedia.org; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="color-scheme" content="dark light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Пульс">
+<meta name="application-name" content="Пульс">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="«Пульс» — музыка в браузере и на iPhone: ваша Яндекс Музыка, «Стопка», сообщения и статистика">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<title>Пульс</title>
+<style>
+  html, body { margin: 0; background: #0a0a0a; }
+  #boot { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: #0a0a0a; transition: opacity .45s ease, visibility 0s linear .45s; }
+  #boot .bk { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+  #boot img { width: 88px; height: 88px; border-radius: 22px; animation: bootIn .9s cubic-bezier(.16, 1, .3, 1) both, bootBeat 1.6s ease-in-out .9s infinite; }
+  #boot i { display: block; width: 120px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; position: relative; }
+  #boot i::after { content: ''; position: absolute; inset: 0; width: 40%; border-radius: 2px; background: #fff; animation: bootBar 1.1s cubic-bezier(.65, 0, .35, 1) infinite; }
+  #boot p { margin: 0; font: 500 14px/1.4 -apple-system, system-ui, sans-serif; color: rgba(255, 255, 255, .55); min-height: 20px; text-align: center; padding: 0 32px; }
+  #root:not(:empty) + #boot { opacity: 0; visibility: hidden; pointer-events: none; }
+  @keyframes bootIn { from { opacity: 0; transform: scale(.8); } }
+  @keyframes bootBeat { 50% { transform: scale(1.06); } }
+  @keyframes bootBar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { #boot img, #boot i::after { animation: none; } }
+  html.light-boot, html.light-boot body, html.light-boot #boot { background: #fff !important; }
+  html.light-boot #boot i { background: rgba(0, 0, 0, .1); } html.light-boot #boot i::after { background: #0a0a0a; } html.light-boot #boot p { color: rgba(0, 0, 0, .5); }
+</style>
+<link rel="stylesheet" href="app.css?v=6f9366973668">
+</head>
+<body>
+<div id="root"></div>
+<div id="boot" role="status" aria-label="Пульс загружается">
+  <div class="bk">
+    <img src="icons/icon-192.png" alt="" width="88" height="88">
+    <i></i>
+    <p id="boot-msg"></p>
+  </div>
+</div>
+<script src="boot.js?v=6f9366973668"></script>
+<script src="pulse-bridge.js?v=6f9366973668"></script>
+<script src="app.js?v=6f9366973668"></script>
+</body>
+</html>
