@@ -1,0 +1,20 @@
+{
+  "version": "0.64.0",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.64.0/pulse-app-0.64.0.zip",
+  "sha256": "303e30cc352bfb24a3f213be87b8d189c2ea0b6abe4863cd4b49799fd4d654da",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-12-08",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Первый запуск: «Добро пожаловать в «Пульс»» — тема, цвет кнопок, подбор музыки и любимые исполнители, которые закрепятся в меню слева",
+    "«Мой пульс» теперь «Стопка» — с новой иконкой",
+    "Раздел друзей теперь «Сообщения» — с иконкой-облачком",
+    "Новые анимации меню слева: у каждой иконки свой жест, подсветка перетекает к выбранному разделу",
+    "Ползунок «Знакомое ↔ Новое» — на главной и в «Стопке», работает во всех режимах",
+    "Настройки → «Перенос»: плейлист из списка треков Spotify, VK, Apple Music или файла .txt/.csv"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "rnPlxop7IFkTZmxT8/sWpsXyITAFcwg18OzvhR07avkApzYZ6+Mw4Kyrqgh01V7UXlY1WVB0ezneD2qFO9c4BA=="
+}
