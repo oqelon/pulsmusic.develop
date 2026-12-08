@@ -548,6 +548,36 @@ return api;
         .catch(function (e) { return { ok: false, error: String((e && e.message) || e) }; });
     };
   });
+  // вход не удался не из-за токена — выясняем, где именно: сервер «Пульса» не обновлён, недоступен или не достаёт до Яндекса.
+  // Человек видит точную причину вместо общего «Яндекс не отвечает»
+  function diag() {
+    return fetch(PROXY + '/ya/ping', { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000) }).then(function (r) {
+      if (r.status === 404) return 'Сервер «Пульса» ещё не обновлён для веб-версии — его нужно обновить (deploy-online.bat из нового архива)';
+      return r.json().then(function (d) {
+        if (!d || !d.ok) return 'Сервер «Пульса» ответил с ошибкой — попробуйте ещё раз';
+        if (!d.ya) return 'Сервер «Пульса» работает, но Яндекс ему не ответил — попробуйте через минуту';
+        if (d.ya >= 500) return 'Яндекс Музыка сейчас отвечает с ошибкой (' + d.ya + ') — попробуйте позже';
+        return '';
+      });
+    }, function () { return navigator.onLine === false ? 'Нет интернета' : 'Сервер «Пульса» недоступен из этой сети — проверьте интернет или VPN'; });
+  }
+  var acc0 = P.account;
+  P.account = function () {
+    var args = arguments;
+    // вход не должен «висеть»: через 25 секунд — честная ошибка
+    var t = new Promise(function (ok) { setTimeout(function () { ok({ ok: true, v: { auth: false, kind: 'down', error: '' } }); }, 25000); });
+    return Promise.race([acc0.apply(null, args), t]).then(function (r) {
+      var v = r && r.v;
+      if (!r || !r.ok || (v && !v.auth && (v.kind === 'down' || v.kind === 'net'))) {
+        return diag().then(function (why) {
+          var msg = why || (r && r.ok === false && r.error) || (v && v.error) || 'Яндекс не ответил — попробуйте ещё раз';
+          return { ok: true, v: { auth: false, kind: 'down', error: msg }, tokenProblem: '' };
+        });
+      }
+      return r;
+    });
+  };
+  P.diag = diag;
   P.platform = 'web';
   P.isWeb = true;
   P.ios = IOS;
