@@ -1,0 +1,228 @@
+// window.pulse для веб-версии (pulsmusic.ru/web, PWA на iPhone) — то же, что tauri-bridge.js даёт окну программы,
+// чтобы интерфейс «Пульса» работал без изменений. Отличия от программы:
+//  • запросы к Яндекс Музыке — через сервер «Пульса» (online-server/yaproxy.js): из браузера Яндекс напрямую не пускает
+//    (CORS). Сервер ничего не хранит и не пишет в журнал; токен уходит только Яндексу;
+//  • звук — обычный <audio> по прямой ссылке Яндекса (MP3/AAC до 320 кбит/с). Без потерь (FLAC) Яндекс отдаёт
+//    зашифрованным — расшифровывать его в браузере на телефоне нечем, поэтому в веб-версии только «Высокое»;
+//  • своей музыки с диска, записи CD, мини-окна, Discord и обновлений программы здесь нет — страница обновляется сама.
+// Токен хранится в этом браузере (localStorage этого сайта), как и в мобильном приложении — на этом устройстве.
+(function () {
+  'use strict';
+  if (window.pulse) return;
+  var PROXY = 'https://pulse-online.pulsmusic.workers.dev';
+  var ya = PulseYandex;
+  var UA = navigator.userAgent || '';
+  var IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+
+  // Safari до 16 не знает AbortSignal.timeout — yandex.js им пользуется в каждом запросе
+  if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
+    AbortSignal.timeout = function (ms) { var c = new AbortController(); setTimeout(function () { try { c.abort(new DOMException('Время ожидания истекло', 'TimeoutError')); } catch (e) { c.abort(); } }, ms); return c.signal; };
+  }
+
+  // ——— запросы. Яндекс — через посредника (только нужные заголовки: остальные браузер всё равно не даст поставить),
+  // прочее (lrclib, справочники DNA) — напрямую: они разрешают запросы со страниц
+  var isYa = function (u) { try { return /(^|\.)yandex\.(net|ru)$/.test(new URL(u).hostname); } catch (e) { return false; } };
+  function wfetch(u, o) {
+    o = o || {};
+    if (!isYa(u)) {
+      var h0 = {}; var s0 = o.headers || {};
+      Object.keys(s0).forEach(function (k) { if (!/^user-agent$/i.test(k)) h0[k] = s0[k]; });
+      return fetch(u, { method: o.method || 'GET', headers: h0, body: o.body, signal: o.signal });
+    }
+    // звук без потерь (get-file-info) приходит зашифрованным — в браузере его не сыграть; сразу обычный путь (MP3 до 320)
+    if (/^https:\/\/api\.music\.yandex\.net\/get-file-info/.test(u)) return Promise.reject(new Error('без потерь в веб-версии нет'));
+    var h = {}; var src = o.headers || {};
+    Object.keys(src).forEach(function (k) { if (/^(authorization|content-type|accept-language)$/i.test(k)) h[k] = src[k]; });
+    return fetch(PROXY + '/ya?u=' + encodeURIComponent(u), { method: o.method || 'GET', headers: h, body: o.body, signal: o.signal, credentials: 'omit', cache: 'no-store' })
+      .then(function (r) { if (r.status === 404 && r.headers.get('content-type') && !/json/.test(r.headers.get('content-type'))) throw new Error('Сервер «Пульса» ещё не обновлён для веб-версии'); return r; },
+        function (e) { if (e && e.name === 'AbortError') throw e; throw new Error(navigator.onLine === false ? 'Нет интернета' : 'Сервер «Пульса» не отвечает'); });
+  }
+  // ссылка на звук: без шифрования — играет как есть; зашифрованная (без потерь) — отказ, и yandex.js сам берёт
+  // обычный путь (MP3 до 320 кбит/с), как программа без Плюса
+  window.__PULSE_WEB__ = {
+    fetch: wfetch,
+    yaAdd: function (o) {
+      var urls = [].concat((o && o.urls) || []).filter(Boolean);
+      if (!urls.length) throw new Error('нет ссылки');
+      if (o && o.key) throw new Error('без потерь в веб-версии нет');
+      return urls[0];
+    },
+  };
+
+  // ——— токен: из поля ввода берём сам токен (как в программе)
+  var TOK = 'pulse.web.tok';
+  function tok(t) {
+    var raw = String(t || ''), v = raw;
+    var m = raw.match(/access_token=([^&\s#"'<>]+)/);
+    if (m) v = m[1];
+    else { var k = raw.match(/(?:^|[^A-Za-z0-9_-])((?:y0_|AQAAAA)[A-Za-z0-9_-]{20,})/); if (k) v = k[1]; else v = raw.replace(/\s+/g, ''); }
+    try { v = decodeURIComponent(v); } catch (x) {}
+    return v;
+  }
+  function tokOk(v) { return !v || (v.length <= 300 && /^[A-Za-z0-9._-]+$/.test(v)); }
+  var token0 = ''; try { token0 = localStorage.getItem(TOK) || ''; } catch (e) {}
+
+  var P = {};
+  ['account', 'search', 'chart', 'artist', 'artistInfo', 'album', 'wave', 'waveFeedback', 'stream', 'lyrics', 'landing', 'playlist', 'likes', 'tracksById', 'likeSet'].forEach(function (m) {
+    P[m] = function () {
+      var args = Array.prototype.slice.call(arguments);
+      if (args.length) {
+        args[0] = tok(args[0]);
+        if (!tokOk(args[0])) {
+          if (m === 'account') return Promise.resolve({ ok: true, v: { auth: false, kind: 'bad', error: 'В поле вставлен не токен' }, tokenProblem: 'Токен не подошёл' });
+          args[0] = '';
+        }
+      }
+      return Promise.resolve().then(function () { return ya[m].apply(ya, args); })
+        .then(function (v) { return { ok: true, v: v, tokenProblem: ya.tokenProblem() }; })
+        .catch(function (e) { return { ok: false, error: String((e && e.message) || e) }; });
+    };
+  });
+  P.platform = 'web';
+  P.isWeb = true;
+  P.ios = IOS;
+  P.standalone = function () { return !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)); };
+  P.proxy = PROXY;
+  P.initialToken = token0;
+  P.saveToken = function (t) { var v = tok(t); if (!tokOk(v)) return Promise.resolve(false); try { if (v) localStorage.setItem(TOK, v); else localStorage.removeItem(TOK); } catch (e) { return Promise.resolve(false); } return Promise.resolve(true); };
+  // вход по коду: ya.ru/device (см. yaproxy.js)
+  P.loginStart = function () {
+    return fetch(PROXY + '/ya/login/start', { method: 'POST', credentials: 'omit' }).then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, error: navigator.onLine === false ? 'Нет интернета' : 'Сервер «Пульса» не отвечает' }; });
+  };
+  P.loginPoll = function (d) {
+    return fetch(PROXY + '/ya/login/poll', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: String(d || '') }) })
+      .then(function (r) { return r.json(); }).catch(function () { return { ok: false, wait: true }; });
+  };
+
+  P.version = function () { return Promise.resolve({ version: (window.__PULSE_WEB_VER__ || '') + ' (веб)', web: true }); };
+  P.openExternal = function (u) {
+    u = String(u || ''); if (!/^https:\/\//i.test(u)) return Promise.resolve(false);
+    var w = null; try { w = window.open(u, '_blank', 'noopener'); } catch (e) {}
+    if (!w) { try { location.href = u; } catch (e) { return Promise.resolve(false); } }
+    return Promise.resolve(true);
+  };
+  P.yaFmt = function () { return Promise.resolve(null); };
+  // «Во весь экран» нет: на iPhone страница и так на весь экран (с экрана «Домой»), а кнопка ничего бы не делала
+  P.setFit = function () {}; P.getFit = function () { return false; }; P.fitZoom = function () { return 1; };
+  P.miniOpen = function () { return Promise.resolve({ ok: false, error: 'В веб-версии мини-плеер — внизу экрана' }); };
+  P.miniState = function () {}; P.onMiniCmd = function () { return function () {}; }; P.showMain = function () {};
+  // ключи аккаунта «Пульса» (друзья, чаты): в этом браузере
+  var SK = 'pulse.web.social';
+  P.socialGet = function () { try { return Promise.resolve(JSON.parse(localStorage.getItem(SK) || '{}')); } catch (e) { return Promise.resolve({}); } };
+  P.socialSet = function (p) { return P.socialGet().then(function (o) { var n = Object.assign({}, o, p || {}); Object.keys(n).forEach(function (k) { if (n[k] == null) delete n[k]; }); try { localStorage.setItem(SK, JSON.stringify(n)); } catch (e) {} return n; }); };
+  P.socialOld = function () { return Promise.resolve(null); };
+  var no = function (v) { return function () { return Promise.resolve(v); }; };
+  P.local = { list: no([]), pick: no(0), pickFiles: no(0), drop: no(0), remove: no(false), rescan: no(0), hide: no(false), unhide: no(false), reveal: no(false), onChange: function () { return function () {}; }, onProgress: function () { return function () {}; } };
+  var updNo = function () { return Promise.resolve({ ok: false, error: 'Веб-версия обновляется сама' }); };
+  P.update = { check: updNo, install: updNo, prepare: updNo, restart: function () { location.reload(); return Promise.resolve(); }, ready: no(null), onProgress: function () { return function () {}; } };
+  P.discord = { enable: no('off'), set: no('off'), state: no('off'), onState: function () { return function () {}; } };
+  P.openDevTools = no({ ok: false }); P.devUnlock = function () { return Promise.reject(new Error('нет в веб-версии')); };
+  P.online = function () { return fetch(PROXY + '/online', { credentials: 'omit' }).then(function (r) { return r.json(); }).catch(function () { return { ok: false, error: 'Нет ответа' }; }); };
+  P.perf = no({ web: true }); P.perfSlow = no(false); P.perfUnsafe = no(false);
+  P.relaunch = function () { location.reload(); return Promise.resolve(); };
+  // эквалайзер и живой фон подключаются к звуку через Web Audio — на iPhone так звук замолкает при блокировке экрана,
+  // поэтому в веб-версии звук всегда идёт напрямую
+  P.audioCors = no(false);
+  P.onPower = function () { return function () {}; };
+  var cdNo = function () { return Promise.resolve({ ok: false, error: 'Запись дисков есть только в программе для компьютера' }); };
+  P.cd = { drives: no([]), begin: cdNo, put: cdNo, burn: cdNo, eject: cdNo, cancel: cdNo, onProgress: function () { return function () {}; }, pickFiles: cdNo, pickFolder: cdNo, addFiles: cdNo, pickOut: cdNo, piece: cdNo, wavOpen: cdNo, wavWrite: cdNo, wavFinish: cdNo, wavAbort: cdNo, reveal: cdNo };
+  P.onAiStatus = function () { return function () {}; };
+  P.aiStatus = no(null);
+
+  // похожие треки и станции настроения — как в программе (tauri-bridge.js), через того же посредника
+  function ymTrack(t) {
+    if (!t || t.available === false || !t.title) return null;
+    var al = (t.albums || [])[0]; var cov = function (u, s) { return u ? 'https://' + String(u).replace('%%', s || '400x400') : ''; };
+    return { id: String(t.id), title: t.title + (t.version ? ' (' + t.version + ')' : ''), artist: (t.artists || []).map(function (a) { return a.name; }).filter(Boolean).join(', '),
+      artists: (t.artists || []).map(function (a) { return { id: String(a.id), name: a.name }; }), album: al ? { id: String(al.id), title: al.title, year: al.year } : null,
+      cover: cov(t.coverUri || (al && al.coverUri)), coverBig: cov(t.coverUri || (al && al.coverUri), '1000x1000'), dur: Math.round((t.durationMs || 0) / 1000),
+      explicit: t.contentWarning === 'explicit', genre: (al && al.genre) || '',
+      lyrics: t.lyricsInfo ? (t.lyricsInfo.hasAvailableSyncLyrics ? 2 : t.lyricsInfo.hasAvailableTextLyrics ? 1 : 0) : null };
+  }
+  function yaJson(path, t) {
+    var h = { 'Accept-Language': 'ru' }; if (t) h.Authorization = 'OAuth ' + t;
+    return wfetch('https://api.music.yandex.net' + path, { method: 'GET', headers: h }).then(function (r) {
+      return r.text().then(function (x) { if (!r.ok) throw new Error('Яндекс ответил ' + r.status); return (JSON.parse(x) || {}).result; });
+    });
+  }
+  P.similarTracks = function (token, id) {
+    var t = tok(token); if (!tokOk(t)) t = '';
+    if (!/^\d+$/.test(String(id || ''))) return Promise.resolve({ ok: false, error: 'не трек Яндекса' });
+    return yaJson('/tracks/' + id + '/similar', t).then(function (res) { return { ok: true, v: ((res || {}).similarTracks || []).map(ymTrack).filter(Boolean) }; },
+      function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; });
+  };
+  var moodTags = { calm: [/^calm/, /relax/, /^dream/, /спокой/i], sad: [/^sad/, /lonel/, /грус/i], active: [/^energ/, /^active/, /^power/, /бодр|энерг/i], fun: [/^happy/, /^fun/, /^party/, /весел|весёл/i] };
+  var stList = null, stAt = 0;
+  P.moodStation = function (token, mood) {
+    var t = tok(token); if (!tokOk(t)) t = '';
+    var rx = moodTags[mood]; if (!rx) return Promise.resolve({ ok: true, v: [] });
+    var list = stList && Date.now() - stAt < 864e5 ? Promise.resolve(stList) : yaJson('/rotor/stations/list?language=ru', t).then(function (l) { stList = l || []; stAt = Date.now(); return stList; });
+    return list.then(function (l) {
+      var st = (l || []).map(function (x) { return x && x.station; }).filter(function (x) { return x && x.id; });
+      var hit = null;
+      for (var i = 0; i < rx.length && !hit; i++) hit = st.find(function (x) { return x.id.type === 'mood' && (rx[i].test(String(x.id.tag)) || rx[i].test(String(x.name || ''))); }) || null;
+      if (!hit) return { ok: true, v: [] };
+      return yaJson('/rotor/station/' + encodeURIComponent(hit.id.type + ':' + hit.id.tag) + '/tracks?settings2=true', t).then(function (r) {
+        return { ok: true, v: ((r && r.sequence) || []).map(function (x) { return ymTrack(x && x.track); }).filter(Boolean), station: hit.id.type + ':' + hit.id.tag };
+      });
+    }).catch(function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; });
+  };
+  // DNA: открытые справочники — напрямую (они разрешают запросы со страниц)
+  var WEB_OK = /^https:\/\/(musicbrainz\.org|coverartarchive\.org|ru\.wikipedia\.org|en\.wikipedia\.org|www\.wikidata\.org|commons\.wikimedia\.org)\//;
+  P.web = function (u) {
+    u = String(u || '');
+    if (!WEB_OK.test(u)) return Promise.resolve({ ok: false, error: 'адрес не из списка DNA' });
+    if (/wikipedia\.org\/w\/api\.php|wikidata\.org\/w\/api\.php|commons\.wikimedia\.org\/w\/api\.php/.test(u) && !/[?&]origin=/.test(u)) u += (u.indexOf('?') < 0 ? '?' : '&') + 'origin=*';
+    return fetch(u, { method: 'GET', headers: { Accept: 'application/json' }, credentials: 'omit' }).then(function (r) {
+      return r.text().then(function (t) { return { ok: r.status >= 200 && r.status < 300, status: r.status, text: t, retry: r.headers.get('retry-after') || '' }; });
+    }, function (e) { return { ok: false, status: 0, error: String((e && e.message) || e).slice(0, 200) }; });
+  };
+  // «Поделиться картинкой»: обложка — данными (через посредника, иначе холст нельзя сохранить);
+  // готовая картинка — в меню «Поделиться» iPhone (там «Сохранить изображение»), иначе — скачать файлом
+  P.coverData = function (u) {
+    u = String(u || '');
+    if (!/^https:\/\/[a-z0-9.-]+\.yandex\.net\//.test(u)) return Promise.resolve('');
+    return wfetch(u, { method: 'GET' }).then(function (r) {
+      if (!r.ok) return '';
+      return r.blob().then(function (b) { return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result || '')); }; fr.onerror = function () { res(''); }; fr.readAsDataURL(b); }); });
+    }).catch(function () { return ''; });
+  };
+  P.saveImage = function (name, bytes) {
+    name = String(name || 'pulse.jpg').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120) || 'pulse.jpg';
+    var blob = new Blob([bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || [])], { type: 'image/jpeg' });
+    try {
+      var f = new File([blob], name, { type: 'image/jpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f] }).then(function () { return { ok: true }; }, function (e) { return { ok: false, error: e && e.name === 'AbortError' ? '' : 'Не получилось поделиться' }; });
+    } catch (e) {}
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    return Promise.resolve({ ok: true });
+  };
+
+  // ——— касания. Долгое нажатие открывает то же меню, что правая кнопка мыши на компьютере (у трека, альбома…):
+  // Safari на iPhone само событие contextmenu не присылает. Системное меню текста при этом не мешает — в полях ввода
+  // и выделяемом тексте долгое нажатие работает как обычно.
+  (function () {
+    var t0 = 0, tm = 0, x0 = 0, y0 = 0, target = null, fired = false;
+    var clear = function () { clearTimeout(tm); tm = 0; target = null; };
+    document.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) return clear();
+      var el = e.target; if (el && el.closest && el.closest('input, textarea, [contenteditable="true"], .no-lp')) return;
+      var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; target = el; fired = false; t0 = Date.now();
+      clearTimeout(tm);
+      tm = setTimeout(function () {
+        if (!target) return; fired = true;
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (x) {}
+        var ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x0, clientY: y0, button: 2 });
+        target.dispatchEvent(ev);
+      }, 480);
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) { var t = e.touches[0]; if (t && (Math.abs(t.clientX - x0) > 8 || Math.abs(t.clientY - y0) > 8)) clear(); }, { passive: true });
+    document.addEventListener('touchend', function (e) { if (fired) { e.preventDefault(); } clear(); }, { passive: false });
+    document.addEventListener('touchcancel', clear, { passive: true });
+    // после долгого нажатия не открывать то, на что нажали (обычный «клик» после отпускания)
+    document.addEventListener('click', function (e) { if (fired && Date.now() - t0 < 2500) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
+  })();
+
+  window.pulse = P;
+})();
