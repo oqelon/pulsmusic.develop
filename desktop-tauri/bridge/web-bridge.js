@@ -62,7 +62,7 @@
   function tokOk(v) { return !v || (v.length <= 300 && /^[A-Za-z0-9._-]+$/.test(v)); }
   var token0 = ''; try { token0 = localStorage.getItem(TOK) || ''; } catch (e) {}
 
-  var P = {};
+  var P = {}; window.pulse = P; // сразу: если что-то ниже упадёт на старом Safari, интерфейс всё равно получит мост и мобильную раскладку
   ['account', 'search', 'chart', 'artist', 'artistInfo', 'album', 'wave', 'waveFeedback', 'stream', 'lyrics', 'landing', 'playlist', 'likes', 'tracksById', 'likeSet'].forEach(function (m) {
     P[m] = function () {
       var args = Array.prototype.slice.call(arguments);
