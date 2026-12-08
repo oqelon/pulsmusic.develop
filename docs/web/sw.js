@@ -4,7 +4,7 @@
 //  • страница (index.html) — сначала из сети (новая версия видна сразу), без сети — сохранённая;
 //  • файлы интерфейса с ?v=<версия> — из сохранённых: их адрес меняется с каждой версией;
 //  • новая версия ставится в фоне и включается по команде страницы ('skip') — когда не играет музыка (boot.js).
-var V = '5f4022b3e206';
+var V = '9927206f885c';
 var CACHE = 'pulse-web-' + V;
 var CORE = ['./', 'index.html', 'app.css?v=' + V, 'app.js?v=' + V, 'pulse-bridge.js?v=' + V, 'boot.js?v=' + V, 'manifest.webmanifest',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-64.png'];
