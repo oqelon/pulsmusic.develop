@@ -4,7 +4,7 @@
 //  • страница (index.html) — сначала из сети (новая версия видна сразу), без сети — сохранённая;
 //  • файлы интерфейса с ?v=<версия> — из сохранённых: их адрес меняется с каждой версией;
 //  • новая версия ставится в фоне и включается по команде страницы ('skip') — когда не играет музыка (boot.js).
-var V = '66e4871c7e08';
+var V = '6cf1809a062e';
 var CACHE = 'pulse-web-' + V;
 var CORE = ['./', 'index.html', 'app.css?v=' + V, 'app.js?v=' + V, 'pulse-bridge.js?v=' + V, 'boot.js?v=' + V, 'manifest.webmanifest',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-64.png'];
@@ -38,5 +38,28 @@ self.addEventListener('fetch', function (e) {
       if (res && res.ok && res.type === 'basic' && /[?&]v=/.test(u.search + '') ) { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put(r, cp); }); }
       return res;
     });
+  }));
+});
+
+// ——— 0.65 уведомления о сообщениях. Сервер присылает только имя и «Новое сообщение» — текст переписки зашифрован,
+// его здесь нет. Нажатие на уведомление открывает чат с этим человеком (или переключает уже открытый «Пульс»).
+self.addEventListener('push', function (e) {
+  var d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
+  var at = function (p) { return new URL(p, self.registration.scope).href; };
+  e.waitUntil(self.registration.showNotification(d.title || 'Пульс', {
+    body: d.body || 'Новое сообщение', tag: d.tag || 'pulse', renotify: true, icon: at('icons/icon-192.png'), badge: at('icons/badge-96.png'),
+    data: { peer: d.peer || '' }, timestamp: Date.now(),
+  }));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var peer = (e.notification.data && e.notification.data.peer) || '';
+  var url = new URL(peer ? './?chat=' + encodeURIComponent(peer) : './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.url.indexOf(self.registration.scope) === 0) { c.postMessage({ t: 'open-chat', peer: peer }); return c.focus ? c.focus() : c; }
+    }
+    return self.clients.openWindow ? self.clients.openWindow(url) : null;
   }));
 });
