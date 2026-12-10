@@ -40,3 +40,26 @@ self.addEventListener('fetch', function (e) {
     });
   }));
 });
+
+// ——— 0.65 уведомления о сообщениях. Сервер присылает только имя и «Новое сообщение» — текст переписки зашифрован,
+// его здесь нет. Нажатие на уведомление открывает чат с этим человеком (или переключает уже открытый «Пульс»).
+self.addEventListener('push', function (e) {
+  var d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
+  var at = function (p) { return new URL(p, self.registration.scope).href; };
+  e.waitUntil(self.registration.showNotification(d.title || 'Пульс', {
+    body: d.body || 'Новое сообщение', tag: d.tag || 'pulse', renotify: true, icon: at('icons/icon-192.png'), badge: at('icons/badge-96.png'),
+    data: { peer: d.peer || '' }, timestamp: Date.now(),
+  }));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var peer = (e.notification.data && e.notification.data.peer) || '';
+  var url = new URL(peer ? './?chat=' + encodeURIComponent(peer) : './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.url.indexOf(self.registration.scope) === 0) { c.postMessage({ t: 'open-chat', peer: peer }); return c.focus ? c.focus() : c; }
+    }
+    return self.clients.openWindow ? self.clients.openWindow(url) : null;
+  }));
+});
