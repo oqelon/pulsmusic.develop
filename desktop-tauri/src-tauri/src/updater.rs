@@ -42,8 +42,12 @@ pub fn test_allowed() -> bool { option_env!("PULSE_RELEASE").is_none() }
 
 struct Staged { version: String, build: u64, from: PathBuf, to: PathBuf, work: PathBuf, admin: bool, swapped: bool }
 #[derive(Default)]
-struct St { latest: Option<Value>, staged: Option<Staged>, test_feed: Option<String>, preparing: bool }
-static ST: Mutex<St> = Mutex::new(St { latest: None, staged: None, test_feed: None, preparing: false });
+struct St { latest: Option<Value>, staged: Option<Staged>, test_feed: Option<String>, preparing: bool, cache: Option<PathBuf> }
+static ST: Mutex<St> = Mutex::new(St { latest: None, staged: None, test_feed: None, preparing: false, cache: None });
+/// Android: папка кэша программы (сюда скачивается APK обновления)
+pub fn set_cache(p: Option<PathBuf>) { st().cache = p; }
+/// Android: путь к скачанному и проверенному APK
+pub fn staged_apk() -> Option<PathBuf> { st().staged.as_ref().map(|s| s.from.clone()) }
 fn st() -> std::sync::MutexGuard<'static, St> { ST.lock().unwrap_or_else(|e| e.into_inner()) }
 
 // ——— подписи ———
@@ -74,6 +78,9 @@ pub fn good(msg: &str, sig: &str, key: &str) -> bool {
 }
 fn verify_pkg(m: &Value, key: &str) -> bool { !sv(m, "version").is_empty() && hex_ok(&sv(m, "sha256")) && num(m, "size") > 0 && good(&pkg_msg(m), &sv(m, "sig"), key) }
 /// Windows: установщик Tauri-версии (win.json), та же схема подписи с другой меткой
+/// Android: подписанная запись APK (android.json) — версия, архитектура, SHA-256 и размер; формат как у Mac и Windows
+pub fn apk_msg(v: &str, arch: &str, a: &Value) -> String { ["PULSE-APK-V1", v, arch, &sv(a, "sha256").to_lowercase(), &num(a, "size").to_string()].join("\n") }
+fn verify_apk(v: &str, arch: &str, a: &Value, key: &str) -> bool { hex_ok(&sv(a, "sha256")) && num(a, "size") > 0 && good(&apk_msg(v, arch, a), &sv(a, "sig"), key) }
 pub fn win_msg(v: &str, arch: &str, a: &Value) -> String { ["PULSE-WIN-V1", v, arch, &sv(a, "sha256").to_lowercase(), &num(a, "size").to_string()].join("\n") }
 fn verify_win(v: &str, arch: &str, a: &Value, key: &str) -> bool { hex_ok(&sv(a, "sha256")) && num(a, "size") > 0 && good(&win_msg(v, arch, a), &sv(a, "sig"), key) }
 fn verify_mac(v: &str, arch: &str, a: &Value, key: &str) -> bool { hex_ok(&sv(a, "sha256")) && num(a, "size") > 0 && good(&mac_msg(v, arch, a), &sv(a, "sig"), key) }
@@ -130,10 +137,11 @@ async fn feed(test: Option<String>) -> Result<(Value, &'static str), String> {
 
 fn arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" } }
 
-/// сборка для этой системы: Mac — mac.json (архив Pulse.app), Windows — win.json (установщик)
+/// сборка для этой системы: Mac — mac.json (архив Pulse.app), Windows — win.json (установщик), Android — android.json (APK)
 async fn mac_entry(m: &Value, key: &str, test: bool) -> Result<Value, String> {
     let win = cfg!(target_os = "windows");
-    let (file, what) = if win { ("win.json", "Windows") } else { ("mac.json", "Mac") };
+    let android = cfg!(target_os = "android");
+    let (file, what) = if android { ("android.json", "Android") } else if win { ("win.json", "Windows") } else { ("mac.json", "Mac") };
     let wait = format!("Сборка для {what} этой версии ещё готовится — попробуйте через несколько минут");
     let url = sv(m, "url");
     let base = url.rsplit_once('/').map(|x| x.0).ok_or("в ленте нет адреса")?;
@@ -141,7 +149,7 @@ async fn mac_entry(m: &Value, key: &str, test: bool) -> Result<Value, String> {
     let j = get_json(&c, &format!("{base}/{file}"), 15000, "application/json").await.map_err(|_| wait.clone())?;
     let v = sv(m, "version");
     let a = j[arch()].clone();
-    let ok = if win { verify_win(&v, arch(), &a, key) } else { verify_mac(&v, arch(), &a, key) };
+    let ok = if android { verify_apk(&v, arch(), &a, key) } else if win { verify_win(&v, arch(), &a, key) } else { verify_mac(&v, arch(), &a, key) };
     if sv(&j, "version") != v || !ok { return Err(wait); }
     if !test && !sv(&a, "url").starts_with(PKG_PREFIX) { return Err(format!("Адрес сборки для {what} не похож на релиз «Пульса» — обновление отменено")); }
     Ok(a)
@@ -164,7 +172,7 @@ pub async fn check(cur: String) -> Result<Value, String> {
     let mut why = String::new();
     let mut need_installer = false;
     if avail {
-        if cfg!(any(target_os = "macos", target_os = "windows")) {
+        if cfg!(any(target_os = "macos", target_os = "windows", target_os = "android")) {
             match mac_entry(&m, key, is_test).await { Ok(a) => size = num(&a, "size"), Err(e) => { need_installer = true; why = e; } }
         } else { need_installer = true; why = "Обновление по воздуху на этой системе не поддерживается".into(); }
     }
@@ -205,7 +213,7 @@ fn find_app(dir: &Path) -> Option<PathBuf> {
 }
 
 pub async fn prepare(cur: String, progress: impl Fn(f64, &str) + Send + Sync + 'static) -> Result<Value, String> {
-    if !cfg!(any(target_os = "macos", target_os = "windows")) { return Err("Обновление по воздуху на этой системе не поддерживается".into()); }
+    if !cfg!(any(target_os = "macos", target_os = "windows", target_os = "android")) { return Err("Обновление по воздуху на этой системе не поддерживается".into()); }
     {
         let mut s = st();
         if s.preparing { return Err("Обновление уже скачивается".into()); }
@@ -226,6 +234,19 @@ async fn prepare_inner(cur: String, progress: &(impl Fn(f64, &str) + Send + Sync
     let build = num(&m, "build");
     if let Some(s) = st().staged.as_ref() { if s.version == ver && s.build == build { return Ok(json!({ "version": ver, "engine": true, "admin": s.admin })); } }
     let e = mac_entry(&m, key, is_test).await?;
+    if cfg!(target_os = "android") {
+        // Android: APK — в папку кэша программы (update/), сверяются SHA-256 и размер; ставит установщик Android
+        // (кнопка «Перезапустить» → PulsePlugin.install), подпись APK тем же ключом разработчика проверяет сам Android
+        let cache = st().cache.clone().ok_or("Не нашёл папку программы для обновления")?;
+        let work = cache.join("update");
+        let _ = std::fs::remove_dir_all(&work);
+        std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+        let apk = work.join(format!("Pulse-{ver}.apk"));
+        download_to(&e, &apk, &work, &format!("Скачиваю версию {ver}"), progress).await?;
+        progress(0.96, "Готово");
+        st().staged = Some(Staged { version: ver.clone(), build, from: apk.clone(), to: apk, work, admin: false, swapped: false });
+        return Ok(json!({ "version": ver, "engine": true, "admin": false }));
+    }
     if cfg!(target_os = "windows") {
         // Windows: установщик во временную папку → после выхода тихо ставится поверх (NSIS /S) и программа открывается снова
         let work = std::env::temp_dir().join(format!("pulse-update-{ver}"));
@@ -430,6 +451,14 @@ fn start_swap(s: &Staged, mode: &str) -> Result<(), String> {
 
 /// «Перезапустить»: заменить программу и открыть новую
 pub fn restart(app: &tauri::AppHandle) {
+    #[cfg(target_os = "android")]
+    {
+        // Android: открыть установщик для скачанного APK; программа не закрывается — Android сам перезапустит её
+        use tauri_plugin_pulse_mobile::PulseMobileExt;
+        if let Some(p) = staged_apk() { let _ = app.pulse_mobile().install(&p.to_string_lossy()); }
+        return;
+    }
+    #[allow(unreachable_code)]
     let mut g = st();
     if let Some(s) = g.staged.as_mut() {
         if start_swap(s, if s.admin { "admin" } else { "user" }).is_ok() {
@@ -446,6 +475,7 @@ pub fn restart(app: &tauri::AppHandle) {
 
 /// выход из программы: скачанное ставится сейчас (без пароля), чтобы в следующий раз открылась новая версия
 pub fn on_exit() {
+    if cfg!(target_os = "android") { return; }
     let mut g = st();
     if let Some(s) = g.staged.as_mut() {
         if !s.admin && !s.swapped { s.swapped = true; let _ = start_swap(s, "quiet"); }

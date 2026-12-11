@@ -1,0 +1,156 @@
+package ru.pulse.mobile
+
+import android.app.Activity
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.webkit.WebView
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import java.io.File
+
+@InvokeArg
+class MediaArgs {
+    var title: String = ""
+    var artist: String = ""
+    var album: String = ""
+    var cover: String = ""
+    var playing: Boolean = false
+    var position: Double = 0.0
+    var duration: Double = 0.0
+}
+
+@InvokeArg
+class BarsArgs { var dark: Boolean = true }
+
+@InvokeArg
+class InstallArgs { var path: String = "" }
+
+/**
+ * Связь окна «Пульса» с Android:
+ *  • отступы экрана (строка состояния, полоска жестов, вырез камеры, клавиатура) — в окно как CSS-переменные;
+ *  • системный крупный шрифт не растягивает вёрстку (размеры задаёт интерфейс);
+ *  • значки строки состояния — светлые на тёмной теме и тёмные на белой;
+ *  • плеер в шторке и на экране блокировки (PlaybackService), кнопки оттуда — обратно в окно;
+ *  • установка скачанного обновления.
+ */
+@TauriPlugin
+class PulsePlugin(private val activity: Activity) : Plugin(activity) {
+    private var web: WebView? = null
+    private var ins = IntArray(5)   // сверху, справа, снизу, слева (dp), клавиатура (dp)
+
+    companion object {
+        @Volatile var instance: PulsePlugin? = null
+    }
+
+    override fun load(webView: WebView) {
+        instance = this
+        web = webView
+        webView.settings.textZoom = 100
+        val w = activity.window
+        WindowCompat.setDecorFitsSystemWindows(w, false)
+        @Suppress("DEPRECATION")
+        run { w.statusBarColor = Color.TRANSPARENT; w.navigationBarColor = Color.TRANSPARENT }
+        if (Build.VERSION.SDK_INT >= 29) { w.isNavigationBarContrastEnforced = false; w.isStatusBarContrastEnforced = false }
+        if (Build.VERSION.SDK_INT >= 28) {
+            w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        }
+        setBars(true)
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { _, wi ->
+            val d = activity.resources.displayMetrics.density
+            val b = wi.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val k = wi.getInsets(WindowInsetsCompat.Type.ime())
+            val n = intArrayOf((b.top / d).toInt(), (b.right / d).toInt(), (b.bottom / d).toInt(), (b.left / d).toInt(), (maxOf(0, k.bottom - b.bottom) / d).toInt())
+            if (!n.contentEquals(ins)) { ins = n; pushInsets() }
+            wi
+        }
+        ViewCompat.requestApplyInsets(webView)
+    }
+
+    private fun pushInsets() {
+        val i = ins
+        js("window.__pulseInsets&&window.__pulseInsets(${i[0]},${i[1]},${i[2]},${i[3]},${i[4]})")
+    }
+
+    fun js(code: String) {
+        activity.runOnUiThread { try { web?.evaluateJavascript(code, null) } catch (_: Throwable) {} }
+    }
+
+    /** кнопка из шторки, с экрана блокировки, наушников или часов → окно (обработчики navigator.mediaSession) */
+    fun sendMedia(action: String, arg: Double? = null) {
+        val a = action.replace("'", "")
+        js("window.__pulseMedia&&window.__pulseMedia('$a'${if (arg != null) ",$arg" else ""})")
+    }
+
+    private fun setBars(dark: Boolean) {
+        activity.runOnUiThread {
+            val c = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+            c.isAppearanceLightStatusBars = !dark
+            c.isAppearanceLightNavigationBars = !dark
+        }
+    }
+
+    @Command
+    fun state(invoke: Invoke) {
+        val o = JSObject()
+        o.put("top", ins[0]); o.put("right", ins[1]); o.put("bottom", ins[2]); o.put("left", ins[3]); o.put("kb", ins[4])
+        o.put("sdk", Build.VERSION.SDK_INT)
+        o.put("night", (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+        invoke.resolve(o)
+    }
+
+    @Command
+    fun bars(invoke: Invoke) {
+        val a = invoke.parseArgs(BarsArgs::class.java)
+        setBars(a.dark)
+        invoke.resolve()
+    }
+
+    @Command
+    fun media(invoke: Invoke) {
+        val a = invoke.parseArgs(MediaArgs::class.java)
+        try { PlaybackService.update(activity.applicationContext, a); invoke.resolve() }
+        catch (e: Throwable) { invoke.reject(e.message ?: "служба не запустилась") }
+    }
+
+    @Command
+    fun stop(invoke: Invoke) {
+        PlaybackService.stop(activity.applicationContext)
+        invoke.resolve()
+    }
+
+    /** установщик Android для скачанного и проверенного обновления (подтверждает человек — так устроен Android) */
+    @Command
+    fun install(invoke: Invoke) {
+        val a = invoke.parseArgs(InstallArgs::class.java)
+        val f = File(a.path)
+        val dir = File(activity.cacheDir, "update")
+        if (!f.isFile || f.parentFile?.canonicalPath != dir.canonicalPath) { invoke.reject("файл обновления не найден"); return }
+        val o = JSObject()
+        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+            // первый раз Android просит разрешить «Пульсу» устанавливать приложения
+            activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName)))
+            o.put("allow", true)
+            invoke.resolve(o)
+            return
+        }
+        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".pulse.files", f)
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        activity.startActivity(i)
+        o.put("ok", true)
+        invoke.resolve(o)
+    }
+}

@@ -1,0 +1,122 @@
+# «Пульс» для Android на Tauri 2: тот же движок звука (Rust: lossless, эквалайзер), тот же интерфейс в раскладке
+# для телефона, плеер в шторке (plugins/pulse-mobile) и обновления по воздуху (android.json, подпись Ed25519).
+#
+# Сборка выходит НЕПОДПИСАННОЙ: репозиторий открытый, поэтому ключ подписи APK здесь не хранится — APK
+# подписывается вне GitHub тем же ключом при каждом выпуске (иначе Android не поставит обновление поверх).
+# Для проверки на эмуляторе x86_64 подписывается временным ключом, который нигде не сохраняется.
+name: Tauri — Android
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия (пусто — тестовая: из RELEASE, номер исправления 100+номер запуска)'
+        required: false
+  push:
+    branches: [tauri-migration]
+    paths: ['desktop-tauri/**', '.github/workflows/tauri-android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: tauri-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Rust и NDK
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android x86_64-linux-android
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "NDK: $ANDROID_NDK_LATEST_HOME"; ls "$ANDROID_HOME/build-tools" | tail -3; rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri -> target
+          key: android
+      - name: Интерфейс (раскладка для телефона)
+        run: |
+          bash desktop-tauri/prepare-ui.sh 0.38.0
+          node desktop-tauri/tools/android-ui.mjs desktop-tauri/ui
+          node desktop-tauri/bridge/test.cjs desktop-tauri/ui/pulse-bridge.js
+      - name: Версия
+        id: v
+        working-directory: desktop-tauri
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then R=$(cat RELEASE); VER="${R%.*}.$(( ${R##*.} + 100 + ${{ github.run_number }} ))"; fi
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          VER=$VER node -e "const fs=require('fs');fs.writeFileSync('android.ver.json',JSON.stringify({version:process.env.VER}));fs.writeFileSync('app-meta/package.json',JSON.stringify({name:'pulse',productName:'Пульс',version:process.env.VER,engine:'tauri',platform:'android',build:${{ github.run_number }}},null,2)+'\n')"
+          echo "версия $VER"
+      - name: Проект Android
+        working-directory: desktop-tauri
+        run: |
+          npx --yes @tauri-apps/cli@2 android init --ci
+          R=src-tauri/gen/android/app/src/main/res
+          # название под значком и иконки (адаптивная: звезда на тёмном круге, монохромная — для тем Android 13+)
+          find $R -name 'strings.xml' -exec sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Пульс</string>|; s|<string name="main_activity_title">[^<]*</string>|<string name="main_activity_title">Пульс</string>|' {} +
+          rm -rf $R/mipmap-*; cp -R android-res/. $R/
+          M=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          # окно не пересоздаётся при смене темы, размера и шрифта (иначе WebView перезагрузится и звук прервётся)
+          sed -i 's|android:configChanges="[^"]*"|android:configChanges="orientation\|keyboardHidden\|keyboard\|screenSize\|smallestScreenSize\|screenLayout\|uiMode\|density\|fontScale\|locale\|layoutDirection\|navigation"|' $M
+          grep -q 'windowSoftInputMode' $M || sed -i 's|android:name=".MainActivity"|android:name=".MainActivity" android:windowSoftInputMode="adjustResize"|' $M
+          cat $M; cat src-tauri/gen/android/app/build.gradle.kts | head -80
+      - name: Сборка APK
+        working-directory: desktop-tauri
+        env:
+          CI: 'true'
+          PULSE_RELEASE: '1'
+        run: npx --yes @tauri-apps/cli@2 android build --apk --split-per-abi --target aarch64 --target x86_64 --ci --config android.ver.json
+      - name: Упаковка
+        id: pk
+        run: |
+          O=desktop-tauri/src-tauri/gen/android/app/build/outputs/apk
+          find $O -name '*.apk' -exec ls -la {} +
+          mkdir -p out
+          V=${{ steps.v.outputs.ver }}
+          cp "$(find $O -path '*arm64*' -name '*.apk' | head -1)" out/Pulse-$V-arm64-unsigned.apk
+          cp "$(find $O -path '*x86_64*' -name '*.apk' | head -1)" out/Pulse-$V-x86_64-unsigned.apk
+          BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)"
+          cp "$BT/lib/apksigner.jar" out/
+          # для эмулятора: временный ключ, после запуска исчезает вместе с машиной
+          keytool -genkeypair -keystore /tmp/dbg.jks -storepass android -keypass android -alias d -keyalg RSA -keysize 2048 -validity 30 -dname CN=pulse-ci >/dev/null 2>&1
+          "$BT/apksigner" sign --ks /tmp/dbg.jks --ks-pass pass:android --out /tmp/pulse-x86_64-ci.apk out/Pulse-$V-x86_64-unsigned.apk
+          "$BT/apksigner" verify --print-certs /tmp/pulse-x86_64-ci.apk | head -3
+          unzip -l out/Pulse-$V-arm64-unsigned.apk | grep -E '\.so$|assets/' | head -30
+          "$BT/aapt2" dump badging out/Pulse-$V-arm64-unsigned.apk | head -12 || true
+          du -sh out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-android-${{ steps.v.outputs.ver }}
+          path: out/*
+          retention-days: 14
+      - name: KVM для эмулятора
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Проверка на эмуляторе (снимки экрана)
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 desktop-tauri/tools/android-smoke.py /tmp/pulse-x86_64-ci.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pulse-android-shots-${{ github.run_number }}
+          path: shots/*
+          retention-days: 14
+          if-no-files-found: ignore

@@ -1,0 +1,15 @@
+# Android-часть «Пульса»: музыка в фоне (служба + шторка/экран блокировки), системные отступы экрана,
+# цвет значков строки состояния, установка скачанного обновления (APK). На компьютере ничего не делает.
+[package]
+name = "tauri-plugin-pulse-mobile"
+version = "0.1.0"
+edition = "2021"
+publish = false
+links = "tauri-plugin-pulse-mobile"
+
+[dependencies]
+tauri = { version = "2" }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

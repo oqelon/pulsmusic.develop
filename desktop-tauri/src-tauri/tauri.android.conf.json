@@ -1,0 +1,27 @@
+{
+  "productName": "Pulse",
+  "identifier": "ru.pulse.music",
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": [
+        "main",
+        {
+          "identifier": "android",
+          "description": "Android: плеер в шторке и на экране блокировки, отступы экрана, цвет строки состояния, установка обновления.",
+          "windows": ["main"],
+          "permissions": ["pulse-mobile:default"]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "resources": {
+      "../lab-media/": null,
+      "../app-meta/package.json": "app/package.json"
+    },
+    "android": {
+      "minSdkVersion": 26
+    }
+  }
+}

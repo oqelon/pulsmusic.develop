@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Проверка «Пульса» для Android на эмуляторе (CI): установка, запуск, снимки экрана.
+
+Снимает интерфейс без входа в Яндекс (кнопка «Продолжить без входа»): приветствие, главная, разделы нижнего меню,
+профиль — в трёх ширинах экрана (360, 411 и 480 точек) и с крупным системным шрифтом. Плюс журнал (logcat)
+программы. Ничего не нажимает «наугад»: кнопки ищутся по тексту / подписи (aria-label) в дереве экрана.
+
+Использование: python3 android-smoke.py <apk> <папка для снимков>
+"""
+import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
+
+APK, OUT = sys.argv[1], sys.argv[2]
+PKG = 'ru.pulse.music'
+os.makedirs(OUT, exist_ok=True)
+n = [0]
+
+
+def sh(*a, check=False, timeout=120):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=timeout)
+    if check and r.returncode:
+        print('adb', a, r.stderr.decode(errors='replace')[-500:])
+    return r.stdout
+
+
+def shot(name):
+    n[0] += 1
+    p = os.path.join(OUT, f'{n[0]:02d}-{name}.png')
+    with open(p, 'wb') as f:
+        f.write(sh('exec-out', 'screencap', '-p'))
+    print('снимок', p)
+
+
+def nodes():
+    sh('shell', 'uiautomator', 'dump', '/sdcard/u.xml')
+    x = sh('exec-out', 'cat', '/sdcard/u.xml').decode(errors='replace')
+    try:
+        return list(ET.fromstring(x[x.find('<'):]).iter('node'))
+    except Exception as e:
+        print('дерево экрана не прочитано:', e)
+        return []
+
+
+def tap(rx, wait=3.0):
+    for nd in nodes():
+        t = (nd.get('text') or '') + ' | ' + (nd.get('content-desc') or '')
+        if re.search(rx, t):
+            m = re.findall(r'\d+', nd.get('bounds') or '')
+            if len(m) == 4:
+                x1, y1, x2, y2 = map(int, m)
+                sh('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+                print('нажато:', rx, '→', t.strip(' |')[:60])
+                time.sleep(wait)
+                return True
+    print('не найдено:', rx)
+    return False
+
+
+def texts(name):
+    # все тексты экрана с размерами — по ним видно обрезанные подписи
+    with open(os.path.join(OUT, f'{n[0]:02d}-{name}.txt'), 'w') as f:
+        for nd in nodes():
+            t = nd.get('text') or nd.get('content-desc') or ''
+            if t.strip():
+                f.write(f"{nd.get('bounds')}\t{t}\n")
+
+
+def start():
+    sh('shell', 'am', 'force-stop', PKG)
+    sh('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
+    time.sleep(14)
+
+
+def tour(tag):
+    shot(f'{tag}-главная')
+    texts(f'{tag}-главная')
+    for rx in (r'^Поиск|\| Поиск', r'Коллекц|Моя музыка|Медиатека', r'Друзья|Сообщения', r'Профиль и настройки'):
+        if tap(rx):
+            shot(f'{tag}-' + re.sub(r'\W+', '', rx.split('|')[0])[:12])
+    tap(r'Главная', 2)
+
+
+print(sh('install', '-r', '-g', APK, check=True, timeout=300).decode(errors='replace'))
+sh('logcat', '-c')
+sh('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+start()
+shot('запуск')
+texts('запуск')
+if tap(r'Продолжить без входа', 4) or tap(r'Пропустить', 3) and tap(r'Продолжить без входа', 4):
+    pass
+tour('411')
+
+# узкий телефон: 360 точек
+sh('shell', 'wm', 'density', '480')
+time.sleep(4)
+start()
+tour('360')
+
+# широкий: 480 точек
+sh('shell', 'wm', 'density', '360')
+time.sleep(4)
+start()
+tour('480')
+sh('shell', 'wm', 'density', 'reset')
+
+# крупный системный шрифт: интерфейс задаёт свои размеры (textZoom=100), подписи не должны расползаться
+sh('shell', 'settings', 'put', 'system', 'font_scale', '1.3')
+time.sleep(2)
+start()
+shot('шрифт130-главная')
+sh('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+
+# тёмная/светлая тема системы — цвет значков строки состояния
+sh('shell', 'cmd', 'uimode', 'night', 'no')
+time.sleep(3)
+shot('системная-светлая')
+sh('shell', 'cmd', 'uimode', 'night', 'yes')
+
+with open(os.path.join(OUT, 'logcat.txt'), 'wb') as f:
+    f.write(sh('logcat', '-d', '-v', 'time', timeout=60))
+pid = sh('shell', 'pidof', PKG).decode().strip()
+print('процесс жив:', bool(pid), pid)

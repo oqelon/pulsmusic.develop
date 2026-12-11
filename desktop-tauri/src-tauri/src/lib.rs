@@ -84,6 +84,10 @@ fn range_of(req: &tauri::http::Request<Vec<u8>>) -> Option<String> {
 }
 
 // выбрать свои файлы: окно получает только номер, имя и адрес pulsefile://, путь остаётся в программе
+#[cfg(mobile)]
+#[tauri::command]
+async fn pick_files(app: tauri::AppHandle) -> Result<Vec<serde_json::Value>, String> { let _ = app; Ok(vec![]) }
+#[cfg(desktop)]
 #[tauri::command]
 async fn pick_files(app: tauri::AppHandle) -> Result<Vec<serde_json::Value>, String> {
     let picked = app.dialog().file().set_title("Выберите музыку для проверки").add_filter("Музыка", AUDIO_EXT).blocking_pick_files();
@@ -100,6 +104,10 @@ async fn pick_files(app: tauri::AppHandle) -> Result<Vec<serde_json::Value>, Str
     Ok(out)
 }
 
+#[cfg(mobile)]
+#[tauri::command]
+async fn save_report(app: tauri::AppHandle, text: String) -> Result<bool, String> { let _ = (app, text); Err("На телефоне отчёт пока не сохраняется".into()) }
+#[cfg(desktop)]
 #[tauri::command]
 async fn save_report(app: tauri::AppHandle, text: String) -> Result<bool, String> {
     if text.len() > 5 * 1024 * 1024 { return Err("отчёт слишком большой".into()); }
@@ -110,6 +118,10 @@ async fn save_report(app: tauri::AppHandle, text: String) -> Result<bool, String
 }
 
 /// 0.63 «Поделиться картинкой»: сохранить готовую картинку трека (JPEG от окна) туда, куда выберет человек
+#[cfg(mobile)]
+#[tauri::command]
+async fn save_image(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<bool, String> { let _ = (app, name, data); Err("На телефоне картинка сохраняется через «Поделиться»".into()) }
+#[cfg(desktop)]
 #[tauri::command]
 async fn save_image(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<bool, String> {
     if data.is_empty() || data.len() > 20 * 1024 * 1024 { return Err("картинка пустая или слишком большая".into()); }
@@ -228,6 +240,48 @@ fn token_from_url(u: &str) -> Option<String> {
 // выход отменяется (RELOGIN, см. run()), токен сохраняется не в обработчике навигации (там нельзя долго ждать —
 // Связка ключей может спросить разрешение), а в отдельном потоке; повторный адрес с токеном не обрабатывается.
 static RELOGIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+// ——— Android: одно окно на весь экран. Вход в Яндекс — в этом же окне: страница входа Яндекса открывается
+// вместо интерфейса, адрес с токеном перехватывается (как в окне входа на компьютере), токен сохраняется,
+// и интерфейс открывается снова — токен передаётся ему в адресе (#pulse-token=…, мост сразу убирает его из адреса).
+#[cfg(mobile)]
+static MLOGIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(mobile)]
+static APP_URL: Mutex<Option<String>> = Mutex::new(None);
+#[cfg(mobile)]
+#[tauri::command]
+async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
+    if app.get_webview_window("main").is_some() { return Ok(()); }
+    let (t, info) = token_get(&app);
+    let tok = serde_json::to_string(&t).unwrap_or_else(|_| "\\"\\"".into());
+    let info = serde_json::to_string(&info).unwrap_or_else(|_| "\\"\\"".into());
+    let h = app.clone();
+    WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into()))
+        .initialization_script(format!("window.__PULSE_TOKEN__ = {tok}; window.__PULSE_TOKEN_INFO__ = {info};"))
+        .on_navigation(move |u| nav_guard(&h, u))
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+#[cfg(mobile)]
+#[tauri::command]
+async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
+    let w = app.get_webview_window("main").ok_or("окно «Пульса» не найдено")?;
+    if let Ok(u) = w.url() { if let Ok(mut g) = APP_URL.lock() { *g = Some(format!("{}://{}", u.scheme(), u.host_str().unwrap_or("tauri.localhost"))); } }
+    MLOGIN.store(true, Ordering::SeqCst);
+    let url = "https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d".parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    w.navigate(url).map_err(|e| e.to_string())
+}
+#[cfg(mobile)]
+async fn finish_login_mobile(app: tauri::AppHandle, t: String) {
+    let (a, t2) = (app.clone(), t.clone());
+    let saved = tauri::async_runtime::spawn_blocking(move || token_set(a, t2)).await.map(|r| r.is_ok()).unwrap_or(false);
+    let base = APP_URL.lock().ok().and_then(|g| g.clone()).unwrap_or_else(|| "http://tauri.localhost".into());
+    // токен проверен token_from_url: только латиница, цифры, «_» и «-» — в адрес кладётся как есть
+    let u = if saved { format!("{base}/index.html#pulse-token={t}") } else { format!("{base}/index.html#pulse-login=fail") };
+    if let (Some(w), Ok(url)) = (app.get_webview_window("main"), u.parse::<tauri::Url>()) { let _ = w.navigate(url); }
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("login") { let _ = w.show(); let _ = w.set_focus(); return Ok(()); }
@@ -249,6 +303,7 @@ async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+#[cfg(desktop)]
 async fn finish_login(app: tauri::AppHandle, t: String) {
     let a = app.clone();
     let saved = tauri::async_runtime::spawn_blocking(move || token_set(a, t)).await.map(|r| r.is_ok()).unwrap_or(false);
@@ -268,6 +323,7 @@ async fn finish_login(app: tauri::AppHandle, t: String) {
     if !ok { eprintln!("[pulse] вход: окно не открылось"); app.exit(0); }
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); return Ok(()); }
@@ -311,6 +367,10 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
 
 /// 0.63 мини-плеер: маленькое окно поверх остальных (mini.html — пульт к главному окну, само ничего не играет).
 /// Без рамки, не в панели задач, у правого нижнего края экрана, на котором главное окно. Уже открыт — выходит вперёд.
+#[cfg(mobile)]
+#[tauri::command]
+async fn mini_open(app: tauri::AppHandle) -> Result<(), String> { let _ = app; Err("На телефоне мини-плеер не нужен".into()) }
+#[cfg(desktop)]
 #[tauri::command]
 async fn mini_open(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("mini") { let _ = w.show(); let _ = w.set_focus(); return Ok(()); }
@@ -339,6 +399,7 @@ async fn mini_open(app: tauri::AppHandle) -> Result<(), String> {
 /// Размер и место окна (window.json: x, y, w, h, max — в точках экрана, как у Electron): прошлые — только если окно
 /// хотя бы наполовину видно на одном из экранов; иначе — 1440×900 по центру основного экрана. Первый запуск —
 /// размер из Electron-версии (её файл только читается).
+#[cfg(desktop)]
 fn win_bounds(app: &tauri::AppHandle) -> (f64, f64, f64, f64, bool) {
     let read = |p: PathBuf| -> Option<serde_json::Value> { std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()) };
     let st = read(data_dir(app).join("window.json")).or_else(|| migrate::electron_dir().and_then(|d| read(d.join("window.json")))).unwrap_or(serde_json::Value::Null);
@@ -362,6 +423,7 @@ fn win_bounds(app: &tauri::AppHandle) -> (f64, f64, f64, f64, bool) {
         _ => (def.0, def.1, def.2, def.3, max),
     }
 }
+#[cfg(desktop)]
 fn win_save(app: &tauri::AppHandle, w: &tauri::WebviewWindow) {
     let sf = w.scale_factor().unwrap_or(1.0);
     let max = w.is_maximized().unwrap_or(false);
@@ -382,6 +444,20 @@ fn nav_guard(app: &tauri::AppHandle, u: &tauri::Url) -> bool {
     let own = matches!(u.scheme(), "about" | "data" | "blob")
         || (u.scheme() == "tauri" && host == "localhost")
         || (matches!(u.scheme(), "http" | "https") && host == "tauri.localhost");
+    #[cfg(mobile)]
+    {
+        if own { MLOGIN.store(false, Ordering::SeqCst); return true; }
+        if MLOGIN.load(Ordering::SeqCst) {
+            if let Some(t) = token_from_url(u.as_str()) {
+                MLOGIN.store(false, Ordering::SeqCst);
+                let h = app.clone();
+                tauri::async_runtime::spawn(async move { finish_login_mobile(h, t).await; });
+                return false;
+            }
+            const LOGIN_HOSTS: [&str; 6] = ["yandex.ru", "yandex.com", "yandex.net", "ya.ru", "yandex.kz", "yandexcloud.net"];
+            if u.scheme() == "https" && LOGIN_HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}"))) { return true; }
+        }
+    }
     if own { return true; }
     let ext = u.scheme() == "https" && EXT_HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")));
     // в журнал — без ?query и #fragment: в них бывают токены и коды входа (0.61)
@@ -557,12 +633,20 @@ fn lib_add(app: &tauri::AppHandle, paths: Vec<String>) -> usize {
     if n > 0 { lib_bg_scan(app); }
     n
 }
+#[cfg(mobile)]
+#[tauri::command]
+async fn local_pick(app: tauri::AppHandle) -> usize { let _ = app; 0 }
+#[cfg(desktop)]
 #[tauri::command]
 async fn local_pick(app: tauri::AppHandle) -> usize {
     let Some(list) = app.dialog().file().set_title("Папка с музыкой").blocking_pick_folders() else { return 0 };
     let paths: Vec<String> = list.into_iter().filter_map(|f| f.into_path().ok()).map(|p| p.to_string_lossy().to_string()).collect();
     lib_add(&app, paths)
 }
+#[cfg(mobile)]
+#[tauri::command]
+async fn local_pick_files(app: tauri::AppHandle) -> usize { let _ = app; 0 }
+#[cfg(desktop)]
 #[tauri::command]
 async fn local_pick_files(app: tauri::AppHandle) -> usize {
     let mut ext: Vec<&str> = AUDIO_EXT.to_vec(); ext.push("cue");
@@ -621,6 +705,10 @@ fn pack_info(id: String) -> Result<serde_json::Value, String> {
     let i = &r.info;
     Ok(serde_json::json!({ "kind": i.codec, "rate": i.rate, "bits": i.bits, "float": i.float, "channels": i.channels, "duration": i.duration(), "lossy": i.lossy, "level": i.level }))
 }
+#[cfg(mobile)]
+#[tauri::command]
+async fn dsd_convert(app: tauri::AppHandle, id: String, fmt: String) -> Result<Option<String>, String> { let _ = (app, id, fmt); Err("На телефоне перевод DSD недоступен".into()) }
+#[cfg(desktop)]
 #[tauri::command]
 async fn dsd_convert(app: tauri::AppHandle, id: String, fmt: String) -> Result<Option<String>, String> {
     let fmt = if fmt == "wav" { "wav" } else { "flac" };
@@ -723,12 +811,20 @@ fn adhoc(paths: Vec<String>) -> serde_json::Value {
     serde_json::json!({ "ok": ok, "bad": bad })
 }
 const CDW_EXT: &[&str] = &["flac", "mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "ape", "wv", "aiff", "aif", "aifc", "webm", "dsf", "dff"];   // 0.44.1 без WMA: его не разжимает ни движок, ни окно
+#[cfg(mobile)]
+#[tauri::command]
+async fn cdw_pick_files(app: tauri::AppHandle) -> serde_json::Value { let _ = app; serde_json::Value::Null }
+#[cfg(desktop)]
 #[tauri::command]
 async fn cdw_pick_files(app: tauri::AppHandle) -> serde_json::Value {
     let Some(list) = app.dialog().file().set_title("Аудиофайлы").add_filter("Аудио", CDW_EXT).blocking_pick_files() else { return serde_json::Value::Null };
     let paths: Vec<String> = list.into_iter().filter_map(|f| f.into_path().ok()).map(|p| p.to_string_lossy().to_string()).collect();
     tauri::async_runtime::spawn_blocking(move || adhoc(paths)).await.unwrap_or(serde_json::Value::Null)
 }
+#[cfg(mobile)]
+#[tauri::command]
+async fn cdw_pick_folder(app: tauri::AppHandle) -> serde_json::Value { let _ = app; serde_json::Value::Null }
+#[cfg(desktop)]
 #[tauri::command]
 async fn cdw_pick_folder(app: tauri::AppHandle) -> serde_json::Value {
     let Some(d) = app.dialog().file().set_title("Папка с музыкой").blocking_pick_folder().and_then(|f| f.into_path().ok()) else { return serde_json::Value::Null };
@@ -737,6 +833,10 @@ async fn cdw_pick_folder(app: tauri::AppHandle) -> serde_json::Value {
 }
 #[tauri::command]
 async fn cdw_add_paths(paths: Vec<String>) -> serde_json::Value { tauri::async_runtime::spawn_blocking(move || adhoc(paths)).await.unwrap_or(serde_json::Value::Null) }
+#[cfg(mobile)]
+#[tauri::command]
+async fn cdw_pick_out(app: tauri::AppHandle, cur: Option<String>) -> Option<String> { let _ = (app, cur); None }
+#[cfg(desktop)]
 #[tauri::command]
 async fn cdw_pick_out(app: tauri::AppHandle, cur: Option<String>) -> Option<String> {
     let mut d = app.dialog().file().set_title("Куда сохранить WAV").set_can_create_directories(true);
@@ -793,10 +893,14 @@ fn app_version(app: tauri::AppHandle) -> serde_json::Value {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let b = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::init());
+    // Android: музыка в фоне, плеер в шторке, отступы экрана, установка обновления (plugins/pulse-mobile)
+    #[cfg(target_os = "android")]
+    let b = b.plugin(tauri_plugin_pulse_mobile::init());
+    b
         .setup(|app| {
             secrets::init(data_dir(app.handle()));   // до всего, что читает токен и ключи друзей
             if !RELEASE { if let Some(m) = lab_media(app.handle()) { lab::setup(m); } }
@@ -807,9 +911,12 @@ pub fn run() {
             std::thread::Builder::new().name("pulse-migrate".into()).spawn(move || { migrate::auto(&h); lib_start(&h); if RELEASE { migrate::remove_electron(&h); } }).ok();
             // этап 6.3: временные файлы прошлой записи CD, Discord, «Сейчас онлайн», батарея
             cd::cleanup_all();
+            #[cfg(desktop)]
             extras::discord_start(app.handle().clone(), SOCIAL_URL);
             extras::online_start(data_dir(app.handle()), migrate::electron_dir());
+            #[cfg(desktop)]
             extras::power_watch(app.handle().clone());
+            updater::set_cache(app.path().app_cache_dir().ok());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("pulsetest", |ctx, req, responder| {

@@ -65,6 +65,8 @@
   var ya = PulseYandex;
   var MAC = /Mac OS X|Macintosh/.test(navigator.userAgent || '');
   var WIN = /Windows/.test(navigator.userAgent || '');
+  // Android-приложение «Пульса» (то же окно интерфейса, раскладка для телефона — app/mobile.js)
+  var ANDROID = /Android/i.test(navigator.userAgent || '');
 
   // данные прежних тестовых сборок (демо-треки этапов 2–3) — не настоящие, убираем один раз,
   // иначе демо-«токен» из них ушёл бы в Связку ключей. Касается только этой тестовой программы.
@@ -98,6 +100,18 @@
   })();
 
   var token0 = typeof window.__PULSE_TOKEN__ === 'string' ? window.__PULSE_TOKEN__ : '';
+  // Android: вход в Яндекс идёт в этом же окне — после входа программа открывает интерфейс заново и передаёт
+  // токен в адресе (#pulse-token=…). Забираем его и сразу убираем из адреса.
+  if (ANDROID) {
+    try {
+      var hm = /[#&]pulse-token=([\w-]{20,})/.exec(location.hash || '');
+      if (hm) token0 = hm[1];
+      if (/[#&]pulse-(token|login)=/.test(location.hash || '')) {
+        if (/pulse-login=fail/.test(location.hash)) setTimeout(function () { try { window.dispatchEvent(new CustomEvent('pulse:msg', { detail: 'Не удалось сохранить вход на телефоне. Попробуйте ещё раз.' })); } catch (e) {} }, 1500);
+        history.replaceState(null, '', location.pathname);
+      }
+    } catch (e) {}
+  }
   try { delete window.__PULSE_TOKEN__; } catch (e) { window.__PULSE_TOKEN__ = undefined; }
   try { enote('token', 'при открытии окна: ' + (window.__PULSE_TOKEN_INFO__ || 'нет сведений')); delete window.__PULSE_TOKEN_INFO__; } catch (e) {}
 
@@ -214,7 +228,7 @@
   });
 
   var win = function () { return T.window && T.window.getCurrentWindow ? T.window.getCurrentWindow() : null; };
-  P.platform = MAC ? 'darwin' : WIN ? 'win32' : 'linux';
+  P.platform = ANDROID ? 'android' : MAC ? 'darwin' : WIN ? 'win32' : 'linux';
 
   // 0.63 мини-плеер: окно mini.html (Rust mini_open) — пульт. Сюда шлём ему состояние (pulse-mini), от него получаем
   // команды (pulse-mini-cmd): hello — прислать состояние заново, prev / toggle / next / open — для плеера (App.jsx)
@@ -240,6 +254,8 @@
   (function () {
     var TW = window.__TAURI__ && window.__TAURI__.window, TV = window.__TAURI__ && window.__TAURI__.webview;
     var REF_W = 1280, REF_H = 800, cur = 1, on = true, tm = 0;
+    // Android: раскладка для телефона, страница в обычном масштабе (размеры — в точках экрана)
+    if (ANDROID) { P.fitZoom = function () { return 1; }; P.setFit = function () {}; P.getFit = function () { return false; }; try { document.documentElement.style.setProperty('--pz', '1'); } catch (e) {} return; }
     try { on = localStorage.getItem('pulse.fit') !== '0'; } catch (e) {}
     P.fitZoom = function (lw, lh, enabled) { if (!enabled || !(lw > 0) || !(lh > 0)) return 1; var z = Math.min(lw / REF_W, lh / REF_H); return Math.max(0.2, Math.min(6, Math.round(z * 1000) / 1000)); };
     var setPz = function (z) { try { document.documentElement.style.setProperty('--pz', String(z)); } catch (e) {} };
@@ -534,6 +550,70 @@
     }).catch(function () { return ''; });
   };
   P.saveImage = function (name, bytes) { return invoke('save_image', { name: String(name || ''), data: Array.from(bytes || []) }).then(function (ok) { return { ok: !!ok }; }).catch(function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }); };
+
+  // ——— Android: отступы экрана, цвет строки состояния, плеер в шторке и на экране блокировки (plugins/pulse-mobile)
+  if (ANDROID) (function () {
+    var h = document.documentElement;
+    var mob = function (cmd, args) { return invoke('plugin:pulse-mobile|' + cmd, args || {}); };
+    h.classList.add('android');
+    // строка состояния, полоска жестов, вырез камеры, клавиатура — в CSS-переменные (60-mobile.css: --sat/--sab…)
+    var insets = function (t, r, b, l, kb) {
+      h.style.setProperty('--a-sat', (t | 0) + 'px'); h.style.setProperty('--a-sar', (r | 0) + 'px');
+      h.style.setProperty('--a-sab', (b | 0) + 'px'); h.style.setProperty('--a-sal', (l | 0) + 'px');
+      h.style.setProperty('--kb', (kb | 0) + 'px'); h.classList.toggle('kb', (kb | 0) > 80);
+    };
+    window.__pulseInsets = insets;
+    mob('state').then(function (s) { if (s) insets(s.top, s.right, s.bottom, s.left, s.kb); }).catch(function (e) { enote('android', 'отступы: ' + e); });
+    // значки строки состояния: светлые на тёмной теме, тёмные — на белой
+    var dark = null;
+    var bars = function () {
+      var bg = getComputedStyle(document.body || h).backgroundColor || '';
+      var m = /(\d+)\D+(\d+)\D+(\d+)/.exec(bg); var d = m ? (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) < 140 : true;
+      if (d !== dark) { dark = d; mob('bars', { dark: d }).catch(function () {}); }
+    };
+    try { new MutationObserver(function () { setTimeout(bars, 60); }).observe(h, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] }); } catch (e) {}
+    setTimeout(bars, 300); setTimeout(bars, 1500);
+    // плеер в шторке: интерфейс сообщает о треке через navigator.mediaSession (как в браузере) — пересылаем в службу
+    // Android; кнопки из шторки, с экрана блокировки и наушников вызывают те же обработчики, что поставил плеер
+    var ms = navigator.mediaSession;
+    if (!ms) { ms = {}; try { Object.defineProperty(navigator, 'mediaSession', { value: ms, configurable: true }); } catch (e) {} }
+    var H = {}, cur = { title: '', artist: '', album: '', cover: '', playing: false, position: 0, duration: 0 }, has = false, tm = 0, meta = null, pstate = 'none';
+    var send = function () {
+      clearTimeout(tm);
+      tm = setTimeout(function () {
+        if (!has) { mob('stop').catch(function () {}); return; }
+        mob('media', cur).catch(function (e) { enote('android', 'шторка: ' + e); });
+      }, 80);
+    };
+    var setAH = typeof ms.setActionHandler === 'function' ? ms.setActionHandler.bind(ms) : null;
+    ms.setActionHandler = function (a, f) { H[a] = f; if (setAH) try { setAH(a, f); } catch (e) {} };
+    var setPS = typeof ms.setPositionState === 'function' ? ms.setPositionState.bind(ms) : null;
+    ms.setPositionState = function (o) {
+      if (o && o.duration > 0) { cur.duration = +o.duration || 0; cur.position = Math.max(0, +o.position || 0); send(); }
+      if (setPS) try { setPS(o); } catch (e) {}
+    };
+    try {
+      Object.defineProperty(ms, 'metadata', { configurable: true, get: function () { return meta; }, set: function (m) {
+        meta = m; has = !!m;
+        if (m) {
+          cur.title = String(m.title || ''); cur.artist = String(m.artist || ''); cur.album = String(m.album || '');
+          var art = [].concat(m.artwork || []), best = '';
+          art.forEach(function (a) { if (a && /^https:/.test(a.src || '') && (!best || /400x400/.test(a.sizes || ''))) best = a.src; });
+          cur.cover = best;
+        }
+        send();
+      } });
+      Object.defineProperty(ms, 'playbackState', { configurable: true, get: function () { return pstate; }, set: function (v) {
+        pstate = String(v || 'none'); cur.playing = pstate === 'playing'; if (pstate === 'none') has = false; send();
+      } });
+    } catch (e) { enote('android', 'mediaSession: ' + e); }
+    window.__pulseMedia = function (a, v) {
+      var f = H[a];
+      if (a === 'seekto') { if (f) f({ action: 'seekto', seekTime: +v || 0 }); return; }
+      if (!f && a === 'play' && H.pause === undefined) return;
+      if (f) f({ action: a });
+    };
+  })();
 
   window.pulse = P;
 })();

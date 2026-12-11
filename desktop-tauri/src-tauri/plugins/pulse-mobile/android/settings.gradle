@@ -1,0 +1,2 @@
+// нужен только для отдельной сборки плагина; в программе плагин подключает Tauri
+rootProject.name = "tauri-plugin-pulse-mobile"

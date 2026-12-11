@@ -47,6 +47,10 @@ opt-level = "s"
 panic = "abort"
 strip = true
 
+# Android: музыка в фоне, плеер в шторке, отступы экрана, установка обновления (Kotlin — plugins/pulse-mobile/android)
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-pulse-mobile = { path = "plugins/pulse-mobile" }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_SystemInformation", "Win32_System_Power"] }
 
