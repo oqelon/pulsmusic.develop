@@ -71,12 +71,11 @@ jobs:
           # окно не пересоздаётся при смене темы, размера и шрифта (иначе WebView перезагрузится и звук прервётся)
           sed -i 's|android:configChanges="[^"]*"|android:configChanges="orientation\|keyboardHidden\|keyboard\|screenSize\|smallestScreenSize\|screenLayout\|uiMode\|density\|fontScale\|locale\|layoutDirection\|navigation"|' $M
           grep -q 'windowSoftInputMode' $M || sed -i 's|android:name=".MainActivity"|android:name=".MainActivity" android:windowSoftInputMode="adjustResize"|' $M
-          # общая стандартная библиотека C++ для Oboe (звук) — рядом с библиотекой программы в каждом APK
-          SR="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
-          for p in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
-            J=src-tauri/gen/android/app/src/main/jniLibs/${p%%:*}; mkdir -p $J; cp "$SR/${p##*:}/libc++_shared.so" $J/
-            "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded $J/libc++_shared.so; done   # 9,5 → ~1,3 МБ
-          ls -la src-tauri/gen/android/app/src/main/jniLibs/*
+          # libc++_shared.so для Oboe (звук) Tauri кладёт в APK сам; чтобы Gradle убрал из библиотек отладочные данные
+          # (−8 МБ), ему нужен NDK той же версии — указываем установленный
+          G=src-tauri/gen/android/app/build.gradle.kts
+          sed -i "s|^\(\s*\)namespace = \(.*\)$|\1namespace = \2\n\1ndkVersion = \"$(basename "$NDK_HOME")\"|" $G
+          grep -n "ndkVersion\|namespace" $G
           cat $M; cat src-tauri/gen/android/app/build.gradle.kts | head -80
       - name: Сборка APK
         working-directory: desktop-tauri
