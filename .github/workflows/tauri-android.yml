@@ -71,6 +71,11 @@ jobs:
           # окно не пересоздаётся при смене темы, размера и шрифта (иначе WebView перезагрузится и звук прервётся)
           sed -i 's|android:configChanges="[^"]*"|android:configChanges="orientation\|keyboardHidden\|keyboard\|screenSize\|smallestScreenSize\|screenLayout\|uiMode\|density\|fontScale\|locale\|layoutDirection\|navigation"|' $M
           grep -q 'windowSoftInputMode' $M || sed -i 's|android:name=".MainActivity"|android:name=".MainActivity" android:windowSoftInputMode="adjustResize"|' $M
+          # общая стандартная библиотека C++ для Oboe (звук) — рядом с библиотекой программы в каждом APK
+          SR="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
+          for p in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+            J=src-tauri/gen/android/app/src/main/jniLibs/${p%%:*}; mkdir -p $J; cp "$SR/${p##*:}/libc++_shared.so" $J/; done
+          ls -la src-tauri/gen/android/app/src/main/jniLibs/*
           cat $M; cat src-tauri/gen/android/app/build.gradle.kts | head -80
       - name: Сборка APK
         working-directory: desktop-tauri
