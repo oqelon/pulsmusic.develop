@@ -15,7 +15,7 @@ on:
     branches: [tauri-migration]
     paths: ['desktop-tauri/**', '.github/workflows/tauri-android.yml']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: tauri-android-${{ github.ref }}
   cancel-in-progress: true
@@ -129,3 +129,13 @@ jobs:
           path: shots/*
           retention-days: 14
           if-no-files-found: ignore
+      # APK (неподписанные), apksigner и снимки — в предварительный релиз: его файлы скачиваются и без входа в GitHub.
+      # Сайт и обновления смотрят только на «последний» релиз (releases/latest) — этот они не видят.
+      - name: Предварительный релиз (тест)
+        if: always() && steps.pk.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-test-${{ github.run_number }}"
+          if [ -d shots ]; then (cd shots && zip -qr ../out/shots.zip .); fi
+          gh release create "$TAG" out/* --prerelease --latest=false --target "${{ github.sha }}" --title "Android тест №${{ github.run_number }} (${{ steps.v.outputs.ver }})" --notes "Тестовая сборка «Пульса» для Android: НЕПОДПИСАННЫЕ APK (для установки их подписывает разработчик) и снимки экрана с эмулятора. Коммит ${{ github.sha }}."
