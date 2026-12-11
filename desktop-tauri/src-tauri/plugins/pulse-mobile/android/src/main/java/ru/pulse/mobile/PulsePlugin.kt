@@ -59,6 +59,9 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         instance = this
         web = webView
         webView.settings.textZoom = 100
+        // музыка в фоне: очередь треков ведёт интерфейс (JS) — пусть его процесс не считается «фоновым и неважным»,
+        // когда экран выключен или открыто другое приложение (иначе Android может приостановить или выгрузить его)
+        try { webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) } catch (_: Throwable) {}
         val w = activity.window
         WindowCompat.setDecorFitsSystemWindows(w, false)
         @Suppress("DEPRECATION")

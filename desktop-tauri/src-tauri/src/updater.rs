@@ -469,7 +469,7 @@ pub fn restart(app: &tauri::AppHandle) -> Value {
             // 0.44.1 страховка: если обычный выход застрял (звук, открытое окно), через 4 с завершаемся сами — скрипт
             // замены ждёт именно выхода программы, без него новая версия не ставилась и не открывалась
             std::thread::spawn(|| { std::thread::sleep(std::time::Duration::from_secs(4)); std::process::exit(0); });
-            app.exit(0); return;
+            app.exit(0); return json!({ "ok": true });
         }
     }
     drop(g);
