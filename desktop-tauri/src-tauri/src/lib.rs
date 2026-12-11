@@ -252,8 +252,8 @@ static APP_URL: Mutex<Option<String>> = Mutex::new(None);
 async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
     if app.get_webview_window("main").is_some() { return Ok(()); }
     let (t, info) = token_get(&app);
-    let tok = serde_json::to_string(&t).unwrap_or_else(|_| "\\"\\"".into());
-    let info = serde_json::to_string(&info).unwrap_or_else(|_| "\\"\\"".into());
+    let tok = serde_json::to_string(&t).unwrap_or_else(|_| "\"\"".into());
+    let info = serde_json::to_string(&info).unwrap_or_else(|_| "\"\"".into());
     let h = app.clone();
     WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into()))
         .initialization_script(format!("window.__PULSE_TOKEN__ = {tok}; window.__PULSE_TOKEN_INFO__ = {info};"))
@@ -773,7 +773,8 @@ async fn upd_install(app: tauri::AppHandle) -> serde_json::Value {
         Err(e) => serde_json::json!({ "ok": false, "error": e }),
     }
 }
-#[tauri::command] fn upd_restart(app: tauri::AppHandle) { updater::restart(&app); }
+/// async: на Android установщик вызывается через модуль Kotlin — не из главного потока, иначе он ждал бы сам себя
+#[tauri::command] async fn upd_restart(app: tauri::AppHandle) -> serde_json::Value { updater::restart(&app) }
 #[tauri::command] fn upd_ready() -> serde_json::Value { updater::ready() }
 /// лаборатория: тестовый канал обновлений (адрес тестовой ленты или null — обычный канал)
 #[tauri::command] fn upd_test_feed(url: Option<String>) -> Result<serde_json::Value, String> {

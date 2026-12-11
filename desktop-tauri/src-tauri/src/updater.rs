@@ -450,13 +450,16 @@ fn start_swap(s: &Staged, mode: &str) -> Result<(), String> {
 }
 
 /// «Перезапустить»: заменить программу и открыть новую
-pub fn restart(app: &tauri::AppHandle) {
+pub fn restart(app: &tauri::AppHandle) -> Value {
     #[cfg(target_os = "android")]
     {
-        // Android: открыть установщик для скачанного APK; программа не закрывается — Android сам перезапустит её
+        // Android: открыть установщик для скачанного APK; программа не закрывается — Android сам перезапустит её.
+        // {allow:true} — открылась страница «Разрешить установку из этого источника»: после разрешения нажать ещё раз
         use tauri_plugin_pulse_mobile::PulseMobileExt;
-        if let Some(p) = staged_apk() { let _ = app.pulse_mobile().install(&p.to_string_lossy()); }
-        return;
+        return match staged_apk() {
+            Some(p) => app.pulse_mobile().install(&p.to_string_lossy()).unwrap_or_else(|e| serde_json::json!({ "error": e })),
+            None => serde_json::json!({ "error": "Обновление ещё не скачано" }),
+        };
     }
     #[allow(unreachable_code)]
     let mut g = st();
@@ -470,7 +473,7 @@ pub fn restart(app: &tauri::AppHandle) {
         }
     }
     drop(g);
-    app.restart();
+    app.restart()
 }
 
 /// выход из программы: скачанное ставится сейчас (без пароля), чтобы в следующий раз открылась новая версия

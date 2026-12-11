@@ -5,6 +5,8 @@
 в updates/<версия>/ (ветка main):
   mac.json  — Pulse.app для Apple M и Intel        «PULSE-MAC-V1 \\n версия \\n arm64|x64 \\n sha256 \\n размер»
   win.json  — установщик Windows                    «PULSE-WIN-V1 \\n версия \\n x64 \\n sha256 \\n размер»
+  android.json — APK для Android (arm64, x64), если они есть в релизе
+                                                    «PULSE-APK-V1 \\n версия \\n arm64|x64 \\n sha256 \\n размер»
   pulse-app-<версия>.zip — переходное обновление обычного «Пульса» (tools/make-bridge.py)
 и, только с ключом --live, updates/latest.json — с этого момента обычный «Пульс» начинает переход.
    python3 tools/sign-release.py 0.39.0 <ключ .pem> <папка репозитория на ветке main> [--live]
@@ -74,6 +76,17 @@ win = {"version": ver, "engine": "tauri"}
 a = asset("Pulse-Windows-Setup.exe"); a["sig"] = sign("\n".join(["PULSE-WIN-V1", ver, "x64", a["sha256"], str(a["size"])])); win["x64"] = a
 json.dump(mac, open(os.path.join(out, "mac.json"), "w"), indent=2)
 json.dump(win, open(os.path.join(out, "win.json"), "w"), indent=2)
+# Android: APK подписан ключом приложения вне GitHub (tools/android-sign.sh) и добавлен в релиз; без них — пропускаем
+rel_names = {x["name"] for x in json.loads(subprocess.run(["gh", "api", f"repos/{REPO}/releases/tags/v{ver}"], check=True, capture_output=True, text=True).stdout)["assets"]}
+apk = {"version": ver, "engine": "tauri"}
+for arch, name in (("arm64", "Pulse-Android-arm64.apk"), ("x64", "Pulse-Android-x64.apk")):
+    if name in rel_names:
+        a = asset(name); a["sig"] = sign("\n".join(["PULSE-APK-V1", ver, arch, a["sha256"], str(a["size"])])); apk[arch] = a
+if "arm64" in apk:
+    json.dump(apk, open(os.path.join(out, "android.json"), "w"), indent=2)
+    print("android.json:", ", ".join(k for k in ("arm64", "x64") if k in apk))
+else:
+    print("android.json не создан: в релизе нет Pulse-Android-arm64.apk")
 
 zp = os.path.join(out, f"pulse-app-{ver}.zip")
 subprocess.run([sys.executable, os.path.join(here, "make-bridge.py"), ver, zp], check=True)

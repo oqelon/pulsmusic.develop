@@ -12,9 +12,21 @@ ZIP="../updates/$VER/pulse-app-$VER.zip"
 [ -f "$ZIP" ] || { echo "нет $ZIP"; exit 1; }
 rm -rf ui && mkdir -p ui
 TMP="$(mktemp -d)"
-unzip -q "$ZIP" yandex.js -d "$TMP"
+# unzip есть не на всех машинах сборки (на Windows в GitHub его убрали) — тогда распаковывает Python
+uz() { if command -v unzip >/dev/null 2>&1; then unzip -q "$@"; else
+  local z="$1"; shift; local d="${@: -1}"; local pats=("${@:1:$#-2}")
+  PY=$(command -v python3 || command -v python); "$PY" - "$z" "$d" "${pats[@]}" <<'PY'
+import sys, zipfile, fnmatch
+z, d, pats = sys.argv[1], sys.argv[2], sys.argv[3:]
+with zipfile.ZipFile(z) as f:
+    names = [n for n in f.namelist() if any(fnmatch.fnmatch(n, p) for p in pats)]
+    if not names: sys.exit('в ' + z + ' нет ' + ' '.join(pats))
+    f.extractall(d, names)
+PY
+fi; }
+uz "$ZIP" yandex.js -d "$TMP"
 # интерфейс: собранный для Tauri (app-dist.zip — из исходников с правками только для Tauri), иначе — выпущенный
-if [ -f app-dist.zip ]; then unzip -q app-dist.zip 'dist/*' -d "$TMP"; echo "интерфейс: app-dist.zip (сборка для Tauri)"; else unzip -q "$ZIP" 'dist/*' -d "$TMP"; echo "интерфейс: $ZIP"; fi
+if [ -f app-dist.zip ]; then uz app-dist.zip 'dist/*' -d "$TMP"; echo "интерфейс: app-dist.zip (сборка для Tauri)"; else uz "$ZIP" 'dist/*' -d "$TMP"; echo "интерфейс: $ZIP"; fi
 cp -R "$TMP/dist/." ui/
 cp ui-extra/lab.html ui/lab.html
 cp ui-extra/mini.html ui/mini.html; cp ui-extra/mini.js ui/mini.js   # 0.63 мини-плеер
