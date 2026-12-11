@@ -73,7 +73,11 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         setBars(true)
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, wi ->
             val d = activity.resources.displayMetrics.density
-            val b = wi.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            // строка состояния и полоска жестов — даже когда они спрятаны (полный экран, жест сверху): иначе кнопки
+            // интерфейса то оказываются под часами и значками, то нет
+            val v = wi.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val h = wi.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
+            val b = androidx.core.graphics.Insets.max(v, h)
             val k = wi.getInsets(WindowInsetsCompat.Type.ime())
             val n = intArrayOf((b.top / d).toInt(), (b.right / d).toInt(), (b.bottom / d).toInt(), (b.left / d).toInt(), (maxOf(0, k.bottom - b.bottom) / d).toInt())
             if (!n.contentEquals(ins)) { ins = n; android.util.Log.i("PulsePlugin", "отступы " + n.joinToString(",")); pushInsets() }

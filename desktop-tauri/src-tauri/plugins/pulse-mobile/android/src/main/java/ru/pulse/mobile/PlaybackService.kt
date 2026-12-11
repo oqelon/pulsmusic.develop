@@ -42,13 +42,19 @@ class PlaybackService : Service() {
     companion object {
         private const val CH = "pulse_playback"
         private const val ID = 7001
+        private const val PAUSE_STOP_MS = 30 * 60 * 1000L   // на паузе дольше 30 минут — плеер из шторки убирается
         @Volatile private var last: MediaArgs? = null
         @Volatile private var running = false
+        @Volatile private var inst: PlaybackService? = null
 
+        /** Служба уже работает — обновляем её напрямую (без нового запуска: Android 12+ запрещает запускать службы
+         *  из фона). Не работает — запускаем; это бывает, когда человек сам нажал «Играть», т.е. «Пульс» на экране. */
         fun update(ctx: Context, a: MediaArgs) {
             last = a
-            val i = Intent(ctx, PlaybackService::class.java).setAction("update")
-            if (running) ctx.startService(i) else ContextCompat.startForegroundService(ctx, i)
+            val s = inst
+            if (s != null) { s.main.post { if (inst === s) s.refresh(a) }; return }
+            try { ContextCompat.startForegroundService(ctx, Intent(ctx, PlaybackService::class.java).setAction("update")) }
+            catch (e: Throwable) { android.util.Log.w("PulsePlayback", "служба не запущена: $e") }
         }
 
         fun stop(ctx: Context) {
@@ -64,7 +70,10 @@ class PlaybackService : Service() {
     private var resumeOnGain = false
     private var coverUrl = ""
     private var cover: Bitmap? = null
-    private val main = Handler(Looper.getMainLooper())
+    val main = Handler(Looper.getMainLooper())
+    private var shown = ""           // что сейчас в уведомлении: название|исполнитель|играет|обложка — без изменений не перерисовываем
+    private var fg = false
+    private val pauseStop = Runnable { if (last?.playing != true) { last = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
 
     private fun act(a: String, arg: Double? = null) { PulsePlugin.instance?.sendMedia(a, arg) }
 
@@ -74,7 +83,8 @@ class PlaybackService : Service() {
 
     private val onFocus = AudioManager.OnAudioFocusChangeListener { ch ->
         when (ch) {
-            AudioManager.AUDIOFOCUS_LOSS -> { resumeOnGain = false; act("pause") }
+            // звук забрала другая программа насовсем — фокус отпускаем, при следующем «Играть» попросим снова
+            AudioManager.AUDIOFOCUS_LOSS -> { resumeOnGain = false; act("pause"); dropFocus() }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { if (last?.playing == true) { resumeOnGain = true; act("pause") } }
             AudioManager.AUDIOFOCUS_GAIN -> { if (resumeOnGain) { resumeOnGain = false; act("play") } }
         }
@@ -85,6 +95,7 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
+        inst = this
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
             val c = NotificationChannel(CH, "Воспроизведение", NotificationManager.IMPORTANCE_LOW)
@@ -101,6 +112,10 @@ class PlaybackService : Service() {
                 override fun onSkipToPrevious() { act("previoustrack") }
                 override fun onSeekTo(pos: Long) { act("seekto", pos / 1000.0) }
             })
+            // нажатие на плеер в шторке / на экране блокировки / в острове оболочки — открыть «Пульс»
+            packageManager.getLaunchIntentForPackage(packageName)?.let {
+                setSessionActivity(PendingIntent.getActivity(this@PlaybackService, 2, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            }
             isActive = true
         }
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -123,24 +138,51 @@ class PlaybackService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun refresh(a: MediaArgs) {
+    /**
+     * Сведения о треке — для всех мест, где Android и оболочки показывают музыку: шторка и быстрые настройки
+     * (Android 11+), экран блокировки, «Now Bar» One UI 7+, «Суперостров» HyperOS, «Капсула» MagicOS, «Живые
+     * оповещения» ColorOS, часы, машина. Все они берут данные из MediaSession: название, исполнитель, обложка,
+     * длительность — из метаданных; кнопки (Android 13+) — из списка действий PlaybackState, а не из уведомления.
+     */
+    fun refresh(a: MediaArgs) {
         if (a.cover != coverUrl) { coverUrl = a.cover; cover = null; loadCover(a.cover) }
         val md = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, a.title)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, a.title)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, a.artist)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, a.artist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, a.album)
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, if (a.duration > 0) (a.duration * 1000).toLong() else -1L)
-        cover?.let { md.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it) }
+        cover?.let {
+            md.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
+            md.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, it)
+            md.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, it)
+        }
         session.setMetadata(md.build())
         session.setPlaybackState(PlaybackStateCompat.Builder()
             .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO)
+                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO or
+                PlaybackStateCompat.ACTION_STOP)
             .setState(if (a.playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, (a.position * 1000).toLong(), if (a.playing) 1f else 0f)
             .build())
-        val n = notification(a)
-        if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        else startForeground(ID, n)
-        if (a.playing) { hold(); askFocus() } else release()
+        if (!session.isActive) session.isActive = true
+        // уведомление — только когда изменилось видимое (иначе лишние перерисовки и ограничение частоты у Android)
+        val key = a.title + "\u0001" + a.artist + "\u0001" + a.playing + "\u0001" + (cover?.generationId ?: 0)
+        if (key != shown || !fg) {
+            shown = key
+            val n = notification(a)
+            try {
+                if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                else startForeground(ID, n)
+                fg = true
+            } catch (e: Throwable) {
+                // Android 12+ не дал снова стать службой переднего плана из фона — показываем просто уведомление
+                android.util.Log.w("PulsePlayback", "startForeground: $e")
+                getSystemService(NotificationManager::class.java).notify(ID, n)
+            }
+        }
+        main.removeCallbacks(pauseStop)
+        if (a.playing) { hold(); askFocus() } else { release(); main.postDelayed(pauseStop, PAUSE_STOP_MS) }
     }
 
     private fun pi(code: Int, action: String): PendingIntent =
@@ -161,9 +203,12 @@ class PlaybackService : Service() {
             .setShowWhen(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
-            .addAction(NotificationCompat.Action(android.R.drawable.ic_media_previous, "Назад", pi(11, "act:prev")))
-            .addAction(NotificationCompat.Action(if (a.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (a.playing) "Пауза" else "Играть", pi(12, "act:toggle")))
-            .addAction(NotificationCompat.Action(android.R.drawable.ic_media_next, "Вперёд", pi(13, "act:next")))
+            .setOngoing(a.playing)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            // кнопки для Android 10–12 и оболочек, которые берут их из уведомления (на 13+ — из PlaybackState)
+            .addAction(NotificationCompat.Action(R.drawable.ic_pulse_prev, "Предыдущий трек", pi(11, "act:prev")))
+            .addAction(NotificationCompat.Action(if (a.playing) R.drawable.ic_pulse_pause else R.drawable.ic_pulse_play, if (a.playing) "Пауза" else "Играть", pi(12, "act:toggle")))
+            .addAction(NotificationCompat.Action(R.drawable.ic_pulse_next, "Следующий трек", pi(13, "act:next")))
             .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
     }
@@ -175,10 +220,16 @@ class PlaybackService : Service() {
             val bmp = try {
                 val c = URL(u).openConnection() as HttpURLConnection
                 c.connectTimeout = 8000; c.readTimeout = 8000
-                c.inputStream.use { BitmapFactory.decodeStream(it) }
+                c.inputStream.use { BitmapFactory.decodeStream(it) }?.let { fit(it) }
             } catch (_: Throwable) { null }
             main.post { if (u == coverUrl && bmp != null) { cover = bmp; last?.let { if (running) refresh(it) } } }
         }
+    }
+
+    /** обложка не больше 512×512: большие картинки система не передаёт в шторку (ошибка «слишком большая посылка») */
+    private fun fit(b: Bitmap): Bitmap {
+        val m = maxOf(b.width, b.height)
+        return if (m <= 512) b else Bitmap.createScaledBitmap(b, b.width * 512 / m, b.height * 512 / m, true)
     }
 
     private fun hold() {
@@ -223,6 +274,9 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         running = false
+        if (inst === this) inst = null
+        fg = false
+        main.removeCallbacks(pauseStop)
         release(); dropFocus()
         try { unregisterReceiver(noisy) } catch (_: Throwable) {}
         session.isActive = false

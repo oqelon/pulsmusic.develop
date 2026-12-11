@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- значок кнопки в плеере шторки: тот же, что в «Пульсе» на компьютере (icons/icons.jsx) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M8.2,5.2h0.5a1.9,1.9 0,0 1,1.9 1.9v9.8a1.9,1.9 0,0 1,-1.9 1.9h-0.5a1.9,1.9 0,0 1,-1.9 -1.9v-9.8a1.9,1.9 0,0 1,1.9 -1.9z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15.3,5.2h0.5a1.9,1.9 0,0 1,1.9 1.9v9.8a1.9,1.9 0,0 1,-1.9 1.9h-0.5a1.9,1.9 0,0 1,-1.9 -1.9v-9.8a1.9,1.9 0,0 1,1.9 -1.9z"/>
+</vector>

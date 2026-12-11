@@ -333,6 +333,8 @@
     var w = win(); if (!w) return Promise.resolve(false);
     return w.isFullscreen().then(function (cur) { var next = v == null ? !cur : !!v; return (next === cur ? Promise.resolve() : w.setFullscreen(next)).then(function () { return next; }); }).catch(function () { return false; });
   };
+  // Android: окно всегда во весь экран под системными полосами — кнопки «во весь экран» нет
+  if (ANDROID) { delete P.fullscreen; }
   P.onFullscreen = function (cb) {
     var w = win(); if (!w) return function () {};
     var off = null, dead = false, last = null;
