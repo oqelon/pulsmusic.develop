@@ -66,8 +66,12 @@ def texts(name):
 
 def start():
     sh('shell', 'am', 'force-stop', PKG)
-    sh('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
-    time.sleep(14)
+    for _ in range(3):
+        sh('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
+        time.sleep(14)
+        if sh('shell', 'pidof', PKG).strip():
+            return
+        print('не запустилась — ещё раз')
 
 
 def tour(tag):
@@ -77,6 +81,9 @@ def tour(tag):
         if tap(rx):
             shot(f'{tag}-' + re.sub(r'\W+', '', rx.split('|')[0])[:12])
     tap(r'Главная', 2)
+    if tap(r'Профиль и настройки'):
+        shot(f'{tag}-профиль'); texts(f'{tag}-профиль')
+        sh('shell', 'input', 'keyevent', '4'); time.sleep(2)
 
 
 print(sh('install', '-r', '-g', APK, check=True, timeout=300).decode(errors='replace'))
@@ -86,19 +93,26 @@ start()
 shot('запуск')
 texts('запуск')
 print('после запуска процесс:', sh('shell', 'pidof', PKG).decode().strip() or 'НЕТ')
+# вход: страница Яндекса в этом же окне (не заблокирована ли), «Назад» — обратно в «Пульс»
+if tap(r'Войти через Яндекс', 10):
+    shot('вход-яндекс'); texts('вход-яндекс')
+    sh('shell', 'input', 'keyevent', '4'); time.sleep(6)
+    shot('вход-назад')
+    if not tap(r'Продолжить без входа', 0.1):
+        start()
 if tap(r'Продолжить без входа', 4) or tap(r'Пропустить', 3) and tap(r'Продолжить без входа', 4):
     pass
 tour('411')
 
 # узкий телефон: 360 точек
 sh('shell', 'wm', 'density', '480')
-time.sleep(4)
+time.sleep(8)
 start()
 tour('360')
 
 # широкий: 480 точек
 sh('shell', 'wm', 'density', '360')
-time.sleep(4)
+time.sleep(8)
 start()
 tour('480')
 sh('shell', 'wm', 'density', 'reset')

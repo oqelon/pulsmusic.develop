@@ -76,7 +76,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             val b = wi.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val k = wi.getInsets(WindowInsetsCompat.Type.ime())
             val n = intArrayOf((b.top / d).toInt(), (b.right / d).toInt(), (b.bottom / d).toInt(), (b.left / d).toInt(), (maxOf(0, k.bottom - b.bottom) / d).toInt())
-            if (!n.contentEquals(ins)) { ins = n; pushInsets() }
+            if (!n.contentEquals(ins)) { ins = n; android.util.Log.i("PulsePlugin", "отступы " + n.joinToString(",")); pushInsets() }
             wi
         }
         ViewCompat.requestApplyInsets(webView)

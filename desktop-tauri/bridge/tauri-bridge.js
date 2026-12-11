@@ -563,7 +563,11 @@
       h.style.setProperty('--kb', (kb | 0) + 'px'); h.classList.toggle('kb', (kb | 0) > 80);
     };
     window.__pulseInsets = insets;
-    mob('state').then(function (s) { if (s) insets(s.top, s.right, s.bottom, s.left, s.kb); }).catch(function (e) { enote('android', 'отступы: ' + e); });
+    var askIns = function () { mob('state').then(function (s) { if (s) insets(s.top, s.right, s.bottom, s.left, s.kb); }).catch(function (e) { enote('android', 'отступы: ' + e); }); };
+    askIns();
+    // поворот, смена темы системы, возврат в приложение — отступы сверяются заново (на случай, если Android их не прислал)
+    var insT = 0; window.addEventListener('resize', function () { clearTimeout(insT); insT = setTimeout(askIns, 120); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) askIns(); });
     // значки строки состояния: светлые на тёмной теме, тёмные — на белой
     var dark = null;
     var bars = function () {

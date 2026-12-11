@@ -536,6 +536,19 @@ mod tests {
     }
 
     #[test]
+    fn apk_signature_vector() {
+        // Android: «PULSE-APK-V1», тестовый ключ (tools/sign-release.py подписывает так же — основным)
+        let a = json!({ "sha256": "ab".repeat(32), "size": 123, "sig": "nLOgXZlpY55zGRKutM+gXojU3+mlKDAOodc++euRetZOsuJsGneNLyUsuJHW+cRwj2giuBxolkFbHZccNEdnDA==" });
+        assert!(verify_apk("0.65.0", "arm64", &a, TEST_KEY));
+        assert!(!verify_apk("0.65.0", "x64", &a, TEST_KEY));
+        assert!(!verify_apk("0.65.1", "arm64", &a, TEST_KEY));
+        assert!(!verify_apk("0.65.0", "arm64", &a, KEY));
+        // подпись APK не подходит для Mac и Windows, и наоборот
+        assert!(!verify_mac("0.65.0", "arm64", &a, TEST_KEY));
+        assert!(!verify_win("0.65.0", "arm64", &a, TEST_KEY));
+    }
+
+    #[test]
     fn win_and_mac_signatures_differ() {
         let a = json!({ "sha256": "ab".repeat(32), "size": 123, "sig": "yknWvP1Sp0VGiKL0Tp8ax0iAdf0w6Y0jUXdBm9lYyGUdJvUQVh16NfE+r6y231z3HGcwQbFn3CcdE82H7E2EDw==" });
         // подпись, сделанная для Mac, не подходит как подпись установщика Windows

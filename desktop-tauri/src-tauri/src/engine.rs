@@ -1189,11 +1189,14 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
         if let Ok(mut g) = sh.grave.lock() { g.retain(|(t, _)| t.elapsed() < Duration::from_secs(2)); }
         // журнал сбоев: что было с голосами в момент нехватки звука
         let (u, l, sr) = (ST.underruns.load(Relaxed), ST.late.load(Relaxed), ST.slow_reads.load(Relaxed));
-        if u != seen_under || l != seen_late || sr != seen_slow {
+        // Android: система зовёт вывод маленькими порциями с разбросом — «опоздания» там обычны и без пропусков звука;
+        // в журнал — только настоящая нехватка звука и медленная сеть (иначе запись 10 раз в секунду и лишний расход батареи)
+        if u != seen_under || sr != seen_slow || (l != seen_late && !cfg!(target_os = "android")) {
             let vs: Vec<String> = list.iter().map(|v| format!("голос {}: {:.1} с, в запасе {} мс{}{}", v.id, v.position(rate), v.buf.len() as u64 * 500 / rate.max(1) as u64, if v.playing.load(Relaxed) { "" } else { ", пауза" }, if v.eof.load(Relaxed) { ", конец файла" } else { "" })).collect();
             sh.note(format!("нехватка звука +{}, опоздания системы +{}, медленные чтения сети +{} (макс {} мс); {}", u - seen_under, l - seen_late, sr - seen_slow, ST.slow_read_max.load(Relaxed), vs.join("; ")));
-            seen_under = u; seen_late = l; seen_slow = sr;
+            seen_under = u; seen_slow = sr;
         }
+        seen_late = l;
         let now = t0.elapsed().as_millis() as u64;
         for v in list {
             let t = v.position(rate);
