@@ -59,7 +59,10 @@ jobs:
       - name: Проект Android
         working-directory: desktop-tauri
         run: |
-          npx --yes @tauri-apps/cli@2 android init --ci
+          # сборка Android вызывает CLI снова из Gradle — через «npm run tauri» в папке src-tauri
+          echo '{"private":true,"scripts":{"tauri":"tauri"},"devDependencies":{"@tauri-apps/cli":"^2"}}' > src-tauri/package.json
+          (cd src-tauri && npm install --no-audit --no-fund --loglevel=error && npx tauri --version)
+          (cd src-tauri && npm run tauri -- android init --ci)
           R=src-tauri/gen/android/app/src/main/res
           # название под значком и иконки (адаптивная: звезда на тёмном круге, монохромная — для тем Android 13+)
           find $R -name 'strings.xml' -exec sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Пульс</string>|; s|<string name="main_activity_title">[^<]*</string>|<string name="main_activity_title">Пульс</string>|' {} +
@@ -74,7 +77,7 @@ jobs:
         env:
           CI: 'true'
           PULSE_RELEASE: '1'
-        run: npx --yes @tauri-apps/cli@2 android build --apk --split-per-abi --target aarch64 --target x86_64 --ci --config android.ver.json
+        run: cd src-tauri && npm run tauri -- android build --apk --split-per-abi --target aarch64 --target x86_64 --ci --config ../android.ver.json
       - name: Упаковка
         id: pk
         run: |
