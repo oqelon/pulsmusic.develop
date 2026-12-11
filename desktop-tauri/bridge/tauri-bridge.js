@@ -142,6 +142,28 @@
           return new Response(t, { status: r.status, statusText: r.statusText, headers: r.headers });
         }, function (x) { e.err = 'ответ не прочитался: ' + String((x && x.message) || x).slice(0, 160); note(e); throw x; });
       }
+      // API Яндекса: ответ читаем здесь. Если он не разбирается как JSON (на Android большой ответ «Мне нравится»
+      // через плагин приходил нечитаемым — и yandex.js молча считал, что лайков нет), тот же запрос делает сама
+      // программа (ya_http) — ответ приходит строкой. Для «Мне нравится» в журнал — размер ответа и число треков.
+      if (/^https:\/\/api\.music\.yandex\.net\//.test(u)) {
+        var likes = /\/likes\/tracks$/.test(e.u);
+        var count = function (t) { try { var d = JSON.parse(t); var l = d && d.result && d.result.library; return l ? (l.tracks || []).length + ' треков, ревизия ' + (l.revision != null ? l.revision : '?') : 'нет library: ' + Object.keys((d && d.result) || d || {}).slice(0, 6).join(','); } catch (x) { return '—'; } };
+        var parses = function (t) { if (!t) return r.status === 204; try { JSON.parse(t); return true; } catch (x) { return false; } };
+        var viaApp = function (why) {
+          var e2 = { at: e.at, m: e.m, u: e.u, auth: e.auth, via: 'программа', why: why };
+          return invoke('ya_http', { url: u, method: o.method || 'GET', headers: h, body: typeof o.body === 'string' ? o.body : null }).then(function (x) {
+            e2.st = x.status; e2.len = (x.body || '').length; if (likes) e2.n = count(x.body); note(e2);
+            return new Response(x.status === 204 ? null : x.body, { status: x.status });
+          }, function (x2) { e2.err = String((x2 && x2.message) || x2).slice(0, 160); note(e2); throw new Error(why); });
+        };
+        return r.text().then(function (t) {
+          e.len = t.length;
+          if (!parses(t)) { e.err = 'ответ не JSON (' + t.length + ' байт)'; note(e); return viaApp(e.err); }
+          if (likes) e.n = count(t);
+          note(e);
+          return new Response(r.status === 204 ? null : t, { status: r.status, statusText: r.statusText, headers: r.headers });
+        }, function (x) { e.err = 'ответ не прочитался: ' + String((x && x.message) || x).slice(0, 120); note(e); return viaApp(e.err); });
+      }
       note(e); return r;
     }, function (err) { e.ms = Date.now() - t0; e.err = String((err && err.message) || err).replace(/y0_[\w-]+|OAuth [\w-]+/g, '[токен]').slice(0, 200); if (h.Authorization) e.err += ' (токен: ' + tokShape(String(h.Authorization).slice(6)) + ')'; note(e); throw err; });
   }

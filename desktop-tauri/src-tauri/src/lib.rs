@@ -471,6 +471,27 @@ fn chrono_now() -> String {
     let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     format!("{:02}:{:02}:{:02} UTC", (s / 3600) % 24, (s / 60) % 60, s % 60)
 }
+// Запасной путь к API Яндекса: запрос делает сама программа (reqwest), ответ уходит в WebView строкой.
+// Нужен, когда ответ через tauri-plugin-http пришёл нечитаемым (на Android большой ответ «Мне нравится»
+// приходил так, что Любимое оставалось пустым). Только https и только адреса Яндекса — токен не уйдёт на чужой сайт.
+#[derive(serde::Serialize)]
+struct YaHttp { status: u16, body: String }
+#[tauri::command]
+async fn ya_http(url: String, method: String, headers: std::collections::HashMap<String, String>, body: Option<String>) -> Result<YaHttp, String> {
+    let u = reqwest::Url::parse(&url).map_err(|e| e.to_string())?;
+    let host = u.host_str().unwrap_or("").to_string();
+    let ya = host.ends_with(".yandex.net") || host.ends_with(".yandex.ru") || host == "yandex.net" || host == "yandex.ru";
+    if u.scheme() != "https" || !ya { return Err("не адрес Яндекса".into()); }
+    let m = reqwest::Method::from_bytes(method.to_uppercase().as_bytes()).map_err(|e| e.to_string())?;
+    let mut rq = reqwest::Client::new().request(m, u).timeout(std::time::Duration::from_secs(25));
+    for (k, v) in headers.iter() { if k.eq_ignore_ascii_case("origin") || v.is_empty() { continue; } rq = rq.header(k.as_str(), v.as_str()); }
+    if let Some(b) = body { rq = rq.body(b); }
+    // текст ошибки reqwest — без заголовков, токена в нём нет
+    let r = rq.send().await.map_err(|e| e.without_url().to_string())?;
+    let status = r.status().as_u16();
+    let body = r.text().await.map_err(|e| e.without_url().to_string())?;
+    Ok(YaHttp { status, body })
+}
 #[tauri::command] fn lab_nav_log() -> Vec<String> { NAV_LOG.lock().map(|l| l.clone()).unwrap_or_default() }
 
 // ——— этап 5: перенос данных из Electron (migrate.rs) ———
@@ -941,7 +962,7 @@ pub fn run() {
                 responder.respond(r);
             });
         })
-        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version])
+        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http])
         .build(tauri::generate_context!())
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {
