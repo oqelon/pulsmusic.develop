@@ -74,7 +74,8 @@ jobs:
           # общая стандартная библиотека C++ для Oboe (звук) — рядом с библиотекой программы в каждом APK
           SR="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
           for p in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
-            J=src-tauri/gen/android/app/src/main/jniLibs/${p%%:*}; mkdir -p $J; cp "$SR/${p##*:}/libc++_shared.so" $J/; done
+            J=src-tauri/gen/android/app/src/main/jniLibs/${p%%:*}; mkdir -p $J; cp "$SR/${p##*:}/libc++_shared.so" $J/
+            "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded $J/libc++_shared.so; done   # 9,5 → ~1,3 МБ
           ls -la src-tauri/gen/android/app/src/main/jniLibs/*
           cat $M; cat src-tauri/gen/android/app/build.gradle.kts | head -80
       - name: Сборка APK
