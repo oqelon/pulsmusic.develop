@@ -25,5 +25,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.media:media:1.7.0")
+    implementation("androidx.activity:activity:1.9.3")
     implementation(project(":tauri-android"))
 }

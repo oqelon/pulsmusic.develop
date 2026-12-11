@@ -7,7 +7,10 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.KeyEvent
 import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -56,6 +59,18 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     override fun load(webView: WebView) {
+        wv = webView
+        // «Назад» (кнопка и жест): сначала спрашиваем интерфейс — он закроет меню, плеер, очередь или вернёт на
+        // прошлую страницу; если закрывать нечего — сворачиваем «Пульс», а не закрываем (музыка играет дальше).
+        // Раньше «Назад» листал историю WebView — после входа можно было попасть обратно на страницу Яндекса
+        webView.setOnKeyListener { _, code, ev ->
+            if (code != KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+            if (ev.action == KeyEvent.ACTION_UP) back()
+            true
+        }
+        (activity as? ComponentActivity)?.let { ca ->
+            ca.onBackPressedDispatcher.addCallback(ca, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { back() } })
+        }
         instance = this
         web = webView
         webView.settings.textZoom = 100
@@ -109,8 +124,21 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    private var wv: WebView? = null
+    private var backAt = 0L
+
+    private fun back() {
+        val now = System.currentTimeMillis(); if (now - backAt < 250) return; backAt = now   // клавиша и диспетчер — один раз
+        val w = wv ?: run { activity.moveTaskToBack(true); return }
+        w.evaluateJavascript("(function(){try{return !!(window.__pulseBack&&window.__pulseBack())}catch(e){return false}})()") { r ->
+            if (r != "true") activity.moveTaskToBack(true)
+        }
+    }
+
     @Command
     fun state(invoke: Invoke) {
+        // интерфейс загрузился: история WebView больше не нужна (страницы входа в Яндекс — в прошлом)
+        activity.runOnUiThread { try { wv?.clearHistory() } catch (_: Throwable) {} }
         val o = JSObject()
         o.put("top", ins[0]); o.put("right", ins[1]); o.put("bottom", ins[2]); o.put("left", ins[3]); o.put("kb", ins[4])
         o.put("sdk", Build.VERSION.SDK_INT)
