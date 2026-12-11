@@ -575,6 +575,24 @@
   };
   P.saveImage = function (name, bytes) { return invoke('save_image', { name: String(name || ''), data: Array.from(bytes || []) }).then(function (ok) { return { ok: !!ok }; }).catch(function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }); };
 
+  // 12.12 прошлый вылет: паника Rust (last_crash), вылет Kotlin и причина закрытия от Android 11+ (плагин, команда crash).
+  // Интерфейс кладёт это в «журнал звука». Каждая запись отдаётся один раз
+  P.lastCrash = function () {
+    var out = [];
+    return invoke('last_crash').then(function (t) { if (t) out.push('Rust: ' + t); }, function () {}).then(function () {
+      if (!ANDROID) return null;
+      return invoke('plugin:pulse-mobile|crash').then(function (r) {
+        if (!r) return;
+        if (r.kt) out.push('Kotlin: ' + r.kt);
+        var seen = 0; try { seen = +localStorage.getItem('pulse.exitSeen') || 0; } catch (x) {}
+        if (r.exit && r.exitAt && r.exitAt > seen) {
+          try { localStorage.setItem('pulse.exitSeen', String(r.exitAt)); } catch (x) {}
+          if (seen) out.push('Android: ' + r.exit + ' · ' + new Date(r.exitAt).toLocaleString('ru-RU') + (r.pss ? ' · память ' + Math.round(r.pss / 1024) + ' МБ' : ''));
+        }
+      }, function () {});
+    }).then(function () { return out; });
+  };
+
   // ——— Android: отступы экрана, цвет строки состояния, плеер в шторке и на экране блокировки (plugins/pulse-mobile)
   if (ANDROID) (function () {
     var h = document.documentElement;

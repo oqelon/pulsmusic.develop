@@ -73,6 +73,10 @@ class PlaybackService : Service() {
     val main = Handler(Looper.getMainLooper())
     private var shown = ""           // что сейчас в уведомлении: название|исполнитель|играет|обложка — без изменений не перерисовываем
     private var fg = false
+    private var metaKey = ""
+    // 12.12 процессор и Wi‑Fi отпускаем не сразу после паузы: трек кончился — пауза — следующий ещё грузится.
+    // Раньше замки снимались в эту секунду, и при выключенном экране телефон засыпал, не начав следующий трек
+    private val releaseLater = Runnable { if (last?.playing != true) release() }
     private val pauseStop = Runnable { if (last?.playing != true) { last = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
 
     private fun act(a: String, arg: Double? = null) { PulsePlugin.instance?.sendMedia(a, arg) }
@@ -133,7 +137,16 @@ class PlaybackService : Service() {
             "act:next" -> act("nexttrack")
         }
         val a = last
-        if (a == null) { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
+        if (a == null) {
+            // 12.12 службу запустили через startForegroundService, а трек к этому времени уже убрали: Android 8–11
+            // всё равно требует startForeground — иначе через 5 секунд закрывает всю программу (вылет).
+            // Становимся службой переднего плана на мгновение и сразу останавливаемся
+            if (!fg) try {
+                val n = notification(MediaArgs())
+                if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(ID, n)
+            } catch (e: Throwable) { android.util.Log.w("PulsePlayback", "startForeground перед остановкой: $e") }
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
+        }
         refresh(a)
         return START_NOT_STICKY
     }
@@ -156,9 +169,11 @@ class PlaybackService : Service() {
         cover?.let {
             md.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
             md.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, it)
-            md.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, it)
         }
-        session.setMetadata(md.build())
+        // 12.12 метаданные с обложкой (картинки по ~1 МБ) уходят системе только когда трек или обложка сменились —
+        // раньше уходили при каждой паузе, перемотке и смене состояния
+        val mk = a.title + "\u0001" + a.artist + "\u0001" + a.album + "\u0001" + a.duration + "\u0001" + (cover?.generationId ?: 0)
+        if (mk != metaKey) { metaKey = mk; session.setMetadata(md.build()) }
         session.setPlaybackState(PlaybackStateCompat.Builder()
             .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or
                 PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO or
@@ -181,8 +196,8 @@ class PlaybackService : Service() {
                 getSystemService(NotificationManager::class.java).notify(ID, n)
             }
         }
-        main.removeCallbacks(pauseStop)
-        if (a.playing) { hold(); askFocus() } else { release(); main.postDelayed(pauseStop, PAUSE_STOP_MS) }
+        main.removeCallbacks(pauseStop); main.removeCallbacks(releaseLater)
+        if (a.playing) { hold(); askFocus() } else { main.postDelayed(releaseLater, 90_000L); main.postDelayed(pauseStop, PAUSE_STOP_MS) }
     }
 
     private fun pi(code: Int, action: String): PendingIntent =
@@ -276,7 +291,7 @@ class PlaybackService : Service() {
         running = false
         if (inst === this) inst = null
         fg = false
-        main.removeCallbacks(pauseStop)
+        main.removeCallbacks(pauseStop); main.removeCallbacks(releaseLater)
         release(); dropFocus()
         try { unregisterReceiver(noisy) } catch (_: Throwable) {}
         session.isActive = false

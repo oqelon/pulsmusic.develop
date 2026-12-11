@@ -1,5 +1,5 @@
 // Команды, которые выполняет Kotlin-часть (android/): права на них выдаются в capabilities программы.
-const COMMANDS: &[&str] = &["media", "stop", "bars", "install", "state"];
+const COMMANDS: &[&str] = &["media", "stop", "bars", "install", "state", "crash"];
 
 fn main() {
     tauri_plugin::Builder::new(COMMANDS).android_path("android").build();

@@ -2,4 +2,4 @@
 
 [default]
 description = "Окно «Пульса» на Android: плеер в шторке и на экране блокировки, отступы экрана, цвет строки состояния, установка обновления."
-permissions = ["allow-media", "allow-stop", "allow-bars", "allow-install", "allow-state"]
+permissions = ["allow-media", "allow-stop", "allow-bars", "allow-install", "allow-state", "allow-crash"]

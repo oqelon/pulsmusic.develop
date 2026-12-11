@@ -56,10 +56,12 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
 
     companion object {
         @Volatile var instance: PulsePlugin? = null
+        @Volatile private var guarded = false
     }
 
     override fun load(webView: WebView) {
         wv = webView
+        crashGuard()
         // «Назад» (кнопка и жест): сначала спрашиваем интерфейс — он закроет меню, плеер, очередь или вернёт на
         // прошлую страницу; если закрывать нечего — сворачиваем «Пульс», а не закрываем (музыка играет дальше).
         // Раньше «Назад» листал историю WebView — после входа можно было попасть обратно на страницу Яндекса
@@ -133,6 +135,55 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         w.evaluateJavascript("(function(){try{return !!(window.__pulseBack&&window.__pulseBack())}catch(e){return false}})()") { r ->
             if (r != "true") activity.moveTaskToBack(true)
         }
+    }
+
+    /** 12.12 вылет Kotlin/Java (служба, плагин, WebView): записываем, где упало, и отдаём дальше системе.
+     *  При следующем запуске интерфейс забирает запись командой crash и кладёт в «журнал звука» */
+    private fun crashGuard() {
+        if (guarded) return
+        guarded = true
+        val f = File(activity.filesDir, "pulse-crash.txt")
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                val st = android.util.Log.getStackTraceString(e).lines().map { it.trim() }.filter { it.isNotEmpty() }.take(14).joinToString(" | ")
+                f.writeText(java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + " · поток " + t.name + " · " + st.take(1800))
+            } catch (_: Throwable) {}
+            prev?.uncaughtException(t, e)
+        }
+    }
+
+    /** прошлый вылет: запись Kotlin (если была) и, на Android 11+, причина, по которой система закрыла программу */
+    @Command
+    fun crash(invoke: Invoke) {
+        val o = JSObject()
+        try {
+            val f = File(activity.filesDir, "pulse-crash.txt")
+            if (f.isFile) { o.put("kt", f.readText().take(2000)); f.delete() }
+        } catch (_: Throwable) {}
+        if (Build.VERSION.SDK_INT >= 30) try {
+            val am = activity.getSystemService(android.app.ActivityManager::class.java)
+            am.getHistoricalProcessExitReasons(activity.packageName, 0, 1).firstOrNull()?.let { x ->
+                val why = when (x.reason) {
+                    android.app.ApplicationExitInfo.REASON_CRASH -> "вылет (Java/Kotlin)"
+                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "вылет (машинный код)"
+                    android.app.ApplicationExitInfo.REASON_ANR -> "не отвечала (ANR)"
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "системе не хватило памяти"
+                    android.app.ApplicationExitInfo.REASON_SIGNALED -> "закрыта сигналом"
+                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "слишком много ресурсов"
+                    android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "закрыл человек"
+                    android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "остановлена в настройках"
+                    android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "закрылась сама"
+                    android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "упал зависимый процесс"
+                    android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "изменили разрешения"
+                    else -> "причина " + x.reason
+                }
+                o.put("exit", why + (if (x.description.isNullOrEmpty()) "" else " · " + x.description!!.take(200)))
+                o.put("exitAt", x.timestamp)
+                o.put("pss", x.pss)
+            }
+        } catch (_: Throwable) {}
+        invoke.resolve(o)
     }
 
     @Command
