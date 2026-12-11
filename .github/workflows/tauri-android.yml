@@ -105,6 +105,7 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --quiet --user pillow || pip3 install --quiet pillow || true
       - name: Проверка на эмуляторе (снимки экрана)
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2

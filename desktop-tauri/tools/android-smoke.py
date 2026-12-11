@@ -85,6 +85,7 @@ sh('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
 start()
 shot('запуск')
 texts('запуск')
+print('после запуска процесс:', sh('shell', 'pidof', PKG).decode().strip() or 'НЕТ')
 if tap(r'Продолжить без входа', 4) or tap(r'Пропустить', 3) and tap(r'Продолжить без входа', 4):
     pass
 tour('411')
@@ -115,7 +116,29 @@ time.sleep(3)
 shot('системная-светлая')
 sh('shell', 'cmd', 'uimode', 'night', 'yes')
 
+log = sh('logcat', '-d', '-v', 'time', timeout=60)
 with open(os.path.join(OUT, 'logcat.txt'), 'wb') as f:
-    f.write(sh('logcat', '-d', '-v', 'time', timeout=60))
+    f.write(log)
 pid = sh('shell', 'pidof', PKG).decode().strip()
 print('процесс жив:', bool(pid), pid)
+# главное из журнала — прямо в лог сборки (файлы сборки из этой среды не скачать)
+KEY = re.compile(r'FATAL|AndroidRuntime|panicked|RustStdoutStderr|Tauri|tauri|PulsePlugin|PlaybackService|ru\.pulse|chromium.*(Uncaught|Console)|DEBUG\s*:|libc\s*:|SIGSEGV|SIGABRT|backtrace|  #\d\d pc ')
+lines = [l for l in log.decode(errors='replace').splitlines() if KEY.search(l)]
+print(f'===== журнал: {len(lines)} строк =====')
+for l in lines[:400]:
+    print(l[:400])
+# снимки — уменьшенные (540 px), в лог сборки строками base64: SHOT <имя> <часть>
+try:
+    from PIL import Image
+    import base64, io
+    for fn in sorted(os.listdir(OUT)):
+        if not fn.endswith('.png'):
+            continue
+        im = Image.open(os.path.join(OUT, fn)).convert('RGB')
+        im = im.resize((540, round(im.height * 540 / im.width)))
+        b = io.BytesIO(); im.save(b, 'JPEG', quality=70)
+        e = base64.b64encode(b.getvalue()).decode()
+        for i in range(0, len(e), 4000):
+            print('SHOT', fn[:-4], e[i:i + 4000])
+except Exception as ex:
+    print('снимки в лог не попали:', ex)
