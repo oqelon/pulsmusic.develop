@@ -1,0 +1,22 @@
+# Разовая выкладка подписанных APK в релиз: подпись делается вне GitHub (ключа здесь нет), а загрузить файл в релиз
+# из рабочей среды разработчика нельзя — поэтому APK приходят временной веткой apk-upload-<версия>, этот запуск кладёт
+# их в релиз v<версия>, после чего ветка удаляется.
+name: APK в релиз
+on:
+  push:
+    branches: ['apk-upload-*']
+permissions:
+  contents: write
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Загрузка
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${GITHUB_REF_NAME#apk-upload-}"
+          ls -la apk
+          sha256sum apk/*.apk
+          gh release upload "v$VER" apk/Pulse-Android-arm64.apk apk/Pulse-Android-x64.apk -R "$GITHUB_REPOSITORY" --clobber
