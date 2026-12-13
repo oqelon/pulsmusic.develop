@@ -46,6 +46,33 @@ class BarsArgs { var dark: Boolean = true }
 @InvokeArg
 class InstallArgs { var path: String = "" }
 
+/** вход в аккаунт «Пульса» для уведомлений: пусто (session = "") — вышли из аккаунта */
+@InvokeArg
+class PushCfgArgs {
+    var url: String = ""
+    var session: String = ""
+    var uid: String = ""
+    var devId: String = ""
+    var key: String = ""
+    var on: Boolean = true
+}
+
+/** уведомление от окна программы (оно живо, но свёрнуто): t = msg | friend | spark | update | clear */
+@InvokeArg
+class NotifyArgs {
+    var t: String = ""
+    var uid: String = ""
+    var name: String = ""
+    var avatar: String = ""
+    var id: Long = 0
+    var text: String = ""
+    var room: String = ""
+    var st: String = ""
+    var ver: String = ""
+    var note: String = ""
+    var f: Double = 0.0
+}
+
 /**
  * Связь окна «Пульса» с Android:
  *  • отступы экрана (строка состояния, полоска жестов, вырез камеры, клавиатура) — в окно как CSS-переменные;
@@ -80,6 +107,25 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
                 }
             }, 8000L + k * 3000L)
         }
+        // 14.12 проверка уведомлений в сборке (tools/android-smoke.py): --ez pulse_test_notify true — «Пульс» сворачивается и
+        // показывает сообщение (текст — контрольное сообщение, расшифрованное на этом телефоне), заявку и обновление
+        if (activity.intent?.getBooleanExtra("pulse_test_notify", false) == true) {
+            webView.postDelayed({
+                activity.moveTaskToBack(true)
+                Thread {
+                    Thread.sleep(2000)
+                    val c = activity.applicationContext
+                    Notifier.foreground = false
+                    val text = Chat.selfTest()
+                    android.util.Log.i("PulsePlugin", "проверка уведомлений: расшифровано «$text»")
+                    Notifier.message(c, org.json.JSONObject().put("uid", "test1").put("name", "Алекс").put("id", 1).put("text", "Скинь тот трек, который вчера играл"))
+                    Notifier.message(c, org.json.JSONObject().put("uid", "test1").put("name", "Алекс").put("id", 2).put("text", text))
+                    Notifier.friend(c, org.json.JSONObject().put("uid", "test2").put("name", "Маша"))
+                    Notifier.update(c, "avail", "0.66.0", "Проверка уведомления об обновлении")
+                    android.util.Log.i("PulsePlugin", "проверка уведомлений: показаны")
+                }.start()
+            }, 7000)
+        }
         // «Назад» (кнопка и жест): сначала спрашиваем интерфейс — он закроет меню, плеер, очередь или вернёт на
         // прошлую страницу; если закрывать нечего — сворачиваем «Пульс», а не закрываем (музыка играет дальше).
         // Раньше «Назад» листал историю WebView — после входа можно было попасть обратно на страницу Яндекса
@@ -110,7 +156,15 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         // при возврате в приложение просьба о частоте экрана повторяется (оболочка могла сбросить её, пока «Пульс» был свёрнут)
         (activity as? ComponentActivity)?.lifecycle?.addObserver(androidx.lifecycle.LifecycleEventObserver { _, e ->
             if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) fastScreen()
+            // уведомления о сообщениях, заявках и обновлениях — только когда «Пульс» не на экране
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) Notifier.foreground = true
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) Notifier.foreground = false
         })
+        Notifier.foreground = true
+        Notifier.channels(activity.applicationContext)
+        UpdateJob.schedule(activity.applicationContext)
+        Thread { try { Push.register(activity.applicationContext) } catch (_: Throwable) {} }.start()
+        activity.intent?.let { opened(it) }
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, wi ->
             val d = activity.resources.displayMetrics.density
             // строка состояния и полоска жестов — даже когда они спрятаны (полный экран, жест сверху): иначе кнопки
@@ -124,6 +178,17 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             wi
         }
         ViewCompat.requestApplyInsets(webView)
+    }
+
+    /** открыли «Пульс» нажатием на уведомление — передаём интерфейсу, куда перейти (он может ещё загружаться) */
+    override fun onNewIntent(intent: Intent) { opened(intent) }
+    private fun opened(intent: Intent) {
+        val what = intent.getStringExtra(Notifier.EXTRA_OPEN) ?: return
+        intent.removeExtra(Notifier.EXTRA_OPEN)
+        val w = wv ?: return
+        val js = "(function(){try{return !!(window.__pulseOpenNotif&&window.__pulseOpenNotif($what))}catch(e){return false}})()"
+        var done = false
+        for (k in 0 until 20) w.postDelayed({ if (!done) w.evaluateJavascript(js) { r -> if (r == "true") done = true } }, 300L + k * 1000L)
     }
 
     private fun pushInsets() {
@@ -282,6 +347,47 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         if (sp.getBoolean("askedNotify", false)) return
         sp.edit().putBoolean("askedNotify", true).apply()
         activity.runOnUiThread { try { androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(perm), 7101) } catch (_: Throwable) {} }
+    }
+
+    /** 14.12 интерфейс передаёт вход в аккаунт «Пульса» — уведомлениям, когда окна нет (ответ из шторки, Firebase) */
+    @Command
+    fun pushcfg(invoke: Invoke) {
+        val a = invoke.parseArgs(PushCfgArgs::class.java)
+        val ctx = activity.applicationContext
+        Thread {
+            try {
+                if (a.session.isEmpty()) {
+                    if (Vault.ready(ctx)) Push.unregister(ctx)
+                    Vault.put(ctx, org.json.JSONObject())
+                } else {
+                    Vault.update(ctx) { o -> o.put("url", a.url).put("session", a.session).put("uid", a.uid).put("devId", a.devId).put("key", a.key).put("on", a.on) }
+                    // настройки Firebase — с сервера «Пульса» (их нет в программе); нет — уведомления только от живого окна
+                    try { Chat.call(ctx, "config", null, 8000).optJSONObject("fcm")?.let { f -> Vault.update(ctx) { it.put("fcm", f) } } } catch (_: Throwable) {}
+                    if (a.on) Push.register(ctx) else Push.unregister(ctx)
+                }
+                val r = JSObject(); r.put("fcm", Vault.get(ctx).optJSONObject("fcm") != null); invoke.resolve(r)
+            } catch (e: Throwable) { invoke.reject(e.message ?: "не сохранилось") }
+        }.start()
+        if (a.session.isNotEmpty() && a.on) askNotify()
+    }
+
+    @Command
+    fun notifyshow(invoke: Invoke) {
+        val a = invoke.parseArgs(NotifyArgs::class.java)
+        val ctx = activity.applicationContext
+        Thread {
+            try {
+                val o = org.json.JSONObject().put("uid", a.uid).put("name", a.name).put("avatar", a.avatar).put("id", a.id).put("text", a.text).put("room", a.room).put("ts", System.currentTimeMillis())
+                when (a.t) {
+                    "msg" -> Notifier.message(ctx, o)
+                    "friend" -> Notifier.friend(ctx, o)
+                    "spark" -> Notifier.spark(ctx, o)
+                    "update" -> Notifier.update(ctx, a.st.ifEmpty { "avail" }, a.ver, a.note, a.f)
+                    "clear" -> if (a.uid.isNotEmpty()) Notifier.clearChat(ctx, a.uid)
+                }
+            } catch (e: Throwable) { android.util.Log.w("PulseNotify", "уведомление: $e") }
+        }.start()
+        invoke.resolve()
     }
 
     @Command

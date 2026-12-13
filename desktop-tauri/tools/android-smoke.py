@@ -128,6 +128,24 @@ sh('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3)
 shot('шторка')
 sh('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(1)
 
+# 14.12 уведомления: «Пульс» сворачивается и показывает сообщение (текст — контрольное сообщение, расшифрованное на
+# телефоне ключом WebCrypto-формата), заявку в друзья и обновление. Разрешение на уведомления даём, как дал бы человек
+sh('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS')
+sh('shell', 'am', 'force-stop', PKG)
+sh('logcat', '-c')
+sh('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity', '--ez', 'pulse_test_notify', 'true')
+time.sleep(40)
+lg = sh('logcat', '-d', '-s', 'PulsePlugin:I', 'PulseNotify:W', timeout=60).decode(errors='replace')
+for l in [l for l in lg.splitlines() if 'проверка уведомлений' in l or 'PulseNotify' in l][:10]:
+    print(l.strip()[:300])
+ntf = sh('shell', 'dumpsys', 'notification', '--noredact', timeout=60).decode(errors='replace')
+print('===== уведомления: каналы и тексты =====')
+for l in [l for l in ntf.splitlines() if re.search(r'pulse\.(msg|social|upd)|android\.(title|text|messages)|Алекс|Маша|Вышел', l)][:24]:
+    print(l.strip()[:300])
+sh('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3)
+shot('уведомления')
+sh('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(1)
+
 # узкий телефон: 360 точек
 sh('shell', 'wm', 'density', '480')
 time.sleep(8)

@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- установка скачанного обновления «Пульса» (подтверждает человек) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 14.12 проверка обновлений дважды в день продолжается после перезагрузки телефона -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application>
         <!-- служба воспроизведения — она же браузер медиатеки: к ней подключаются плееры оболочек (vivo Origin Player:
@@ -21,6 +23,24 @@
                 <action android:name="com.vivo.musicwidgetmix.support.service" />
             </intent-filter>
         </service>
+        <!-- 14.12 уведомления: кнопки «Ответить», «Прочитано», «Принять», «Позже» (только изнутри программы) -->
+        <receiver
+            android:name="ru.pulse.mobile.NotifyReceiver"
+            android:exported="false" />
+        <!-- уведомления через Firebase, когда «Пульс» закрыт -->
+        <service
+            android:name="ru.pulse.mobile.PulseFcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- тихая проверка обновлений дважды в день -->
+        <service
+            android:name="ru.pulse.mobile.UpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_pulse" />
         <provider
             android:name="ru.pulse.mobile.PulseFileProvider"
             android:authorities="${applicationId}.pulse.files"

@@ -26,5 +26,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.media:media:1.7.0")
     implementation("androidx.activity:activity:1.9.3")
+    // 14.12 уведомления, когда «Пульс» закрыт (настройки Firebase приходят с сервера «Пульса», не из google-services.json)
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
     implementation(project(":tauri-android"))
 }

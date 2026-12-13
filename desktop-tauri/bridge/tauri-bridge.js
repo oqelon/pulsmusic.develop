@@ -673,6 +673,15 @@
       if (ch && has) send();
     };
     P.onMediaAction = function (f) { extraH = typeof f === 'function' ? f : null; };
+    // 14.12 уведомления о сообщениях, заявках, «Искре» и обновлениях (Kotlin: Notifier, Push, Chat).
+    // pushCfg — вход в аккаунт «Пульса» для уведомлений, когда окна нет (ответ из шторки, Firebase); notify — показать
+    // уведомление, пока окно живо, но свёрнуто. Нажали на уведомление — Android передаёт, куда перейти (__pulseOpenNotif):
+    // «нет» — интерфейс ещё не готов, Android повторит через секунду
+    P.pushCfg = function (o) { return mob('pushcfg', o || {}).catch(function (e) { enote('android', 'уведомления: ' + e); return null; }); };
+    P.notify = function (o) { return mob('notifyshow', o || {}).catch(function () {}); };
+    var openH = null;
+    window.__pulseOpenNotif = function (w) { if (!openH) return false; try { openH(w || {}); } catch (e) {} return true; };
+    P.onNotifOpen = function (f) { openH = typeof f === 'function' ? f : null; };
     window.__pulseMedia = function (a, v) {
       if (a === 'shuffle' || a === 'like' || a === 'loop') { if (extraH) try { extraH(a, v); } catch (e) {} return; }
       var f = H[a];
