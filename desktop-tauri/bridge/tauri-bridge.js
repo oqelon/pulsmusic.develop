@@ -575,6 +575,9 @@
   };
   P.saveImage = function (name, bytes) { return invoke('save_image', { name: String(name || ''), data: Array.from(bytes || []) }).then(function (ok) { return { ok: !!ok }; }).catch(function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }); };
 
+  // 13.12 частота экрана (Android): что попросили у системы и что она разрешила — для «журнала звука»
+  P.screenHz = function () { return ANDROID ? invoke('plugin:pulse-mobile|state').then(function (s) { return (s && s.hz) || ''; }, function () { return ''; }) : Promise.resolve(''); };
+
   // 12.12 прошлый вылет: паника Rust (last_crash), вылет Kotlin и причина закрытия от Android 11+ (плагин, команда crash).
   // Интерфейс кладёт это в «журнал звука». Каждая запись отдаётся один раз
   P.lastCrash = function () {

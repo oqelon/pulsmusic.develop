@@ -106,6 +106,11 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         }
         setBars(true)
+        fastScreen()
+        // при возврате в приложение просьба о частоте экрана повторяется (оболочка могла сбросить её, пока «Пульс» был свёрнут)
+        (activity as? ComponentActivity)?.lifecycle?.addObserver(androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) fastScreen()
+        })
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, wi ->
             val d = activity.resources.displayMetrics.density
             // строка состояния и полоска жестов — даже когда они спрятаны (полный экран, жест сверху): иначе кнопки
@@ -141,8 +146,42 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             val c = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
             c.isAppearanceLightStatusBars = !dark
             c.isAppearanceLightNavigationBars = !dark
+            // 13.12 подложка окна и WebView — цвета темы. По умолчанию она белая: в кадр, где видеокарта ещё не успела
+            // дорисовать новый слой (смена фона в большом плеере, открытие экранов), просвечивало белое — «моргание»
+            val bg = if (dark) Color.rgb(10, 10, 10) else Color.WHITE
+            try { web?.setBackgroundColor(bg); activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg)) } catch (_: Throwable) {}
         }
     }
+
+    // 13.12 частота экрана: просим у системы самый быстрый режим при текущем разрешении (90, 120, 144, 165 Гц…).
+    // Без просьбы многие оболочки держат приложения на WebView на 60 Гц — анимации, живой текст и прокрутка
+    // идут с той частотой, что разрешила система. Оболочка может ограничить частоту для приложения в своих
+    // настройках — тогда просьба не поможет, и это видно в журнале («экран: …»)
+    private fun fastScreen() {
+        activity.runOnUiThread {
+            try {
+                @Suppress("DEPRECATION")
+                val d = (if (Build.VERSION.SDK_INT >= 30) activity.display else activity.windowManager.defaultDisplay) ?: return@runOnUiThread
+                val cur = d.mode
+                val all = d.supportedModes
+                val best = all.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                    .maxByOrNull { it.refreshRate } ?: return@runOnUiThread
+                val w = activity.window
+                if (w.attributes.preferredDisplayModeId != best.modeId) {
+                    w.attributes = w.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
+                }
+                // Android 15+: WebView сам голосует за частоту кадров — просим высокую категорию, пока окно на экране
+                if (Build.VERSION.SDK_INT >= 35) try {
+                    val cat = android.view.View::class.java.getField("REQUESTED_FRAME_RATE_CATEGORY_HIGH").getFloat(null)
+                    android.view.View::class.java.getMethod("setRequestedFrameRate", java.lang.Float.TYPE).invoke(web, cat)
+                } catch (_: Throwable) {}
+                val hz = all.map { Math.round(it.refreshRate) }.distinct().sorted().joinToString("/")
+                android.util.Log.i("PulsePlugin", "экран: сейчас ${Math.round(cur.refreshRate)} Гц, умеет $hz, просим ${Math.round(best.refreshRate)} Гц")
+                lastHz = "сейчас ${Math.round(cur.refreshRate)} Гц, умеет $hz, просим ${Math.round(best.refreshRate)} Гц"
+            } catch (e: Throwable) { android.util.Log.w("PulsePlugin", "частота экрана: $e") }
+        }
+    }
+    @Volatile private var lastHz = ""
 
     private var wv: WebView? = null
     private var backAt = 0L
@@ -211,6 +250,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         val o = JSObject()
         o.put("top", ins[0]); o.put("right", ins[1]); o.put("bottom", ins[2]); o.put("left", ins[3]); o.put("kb", ins[4])
         o.put("sdk", Build.VERSION.SDK_INT)
+        o.put("hz", lastHz)
         o.put("night", (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         invoke.resolve(o)
     }
