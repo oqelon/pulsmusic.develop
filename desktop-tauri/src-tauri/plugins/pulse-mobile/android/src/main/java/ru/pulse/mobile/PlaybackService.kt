@@ -21,12 +21,14 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.media.MediaBrowserServiceCompat
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -38,7 +40,10 @@ import kotlin.concurrent.thread
  *  • ставит паузу, когда звонят, когда другая программа включает звук и когда отключаются наушники;
  *  • кнопки оттуда передаёт окну «Пульса» (PulsePlugin.sendMedia).
  */
-class PlaybackService : Service() {
+// 13.12 MediaBrowserServiceCompat вместо простой Service: системные и фирменные плееры оболочек (vivo «Origin Player» —
+// карточка в центре управления, на экране блокировки и в «Острове»; машины; часы) подключаются к музыкальным
+// программам через браузер медиатеки. Медиатеки у нас нет (пустой список) — нужна сама точка подключения и сессия.
+class PlaybackService : MediaBrowserServiceCompat() {
     companion object {
         private const val CH = "pulse_playback"
         private const val ID = 7001
@@ -46,20 +51,32 @@ class PlaybackService : Service() {
         @Volatile private var last: MediaArgs? = null
         @Volatile private var running = false
         @Volatile private var inst: PlaybackService? = null
+        // vivo OriginOS: «Origin Player» подключается только к службам с этим действием (иначе управляет программой
+        // через общий контроллер с одними базовыми кнопками)
+        const val VIVO = "com.vivo.musicwidgetmix.support.service"
+        // служба открыта наружу (для плееров оболочек), поэтому кнопки уведомления несут секрет этого запуска:
+        // чужая программа не сможет переключать треки, запуская службу с действием «act:next»
+        private val KEY = java.util.UUID.randomUUID().toString()
 
         /** Служба уже работает — обновляем её напрямую (без нового запуска: Android 12+ запрещает запускать службы
          *  из фона). Не работает — запускаем; это бывает, когда человек сам нажал «Играть», т.е. «Пульс» на экране. */
         fun update(ctx: Context, a: MediaArgs) {
             last = a
             val s = inst
-            if (s != null) { s.main.post { if (inst === s) s.refresh(a) }; return }
+            // служба уже запущена — обновляем напрямую; только подключена (к ней привязался плеер оболочки, а музыка
+            // ещё не шла) — запускаем: startForeground можно звать лишь у запущенной службы
+            if (s != null && s.started) { s.main.post { if (inst === s) s.refresh(a) }; return }
             try { ContextCompat.startForegroundService(ctx, Intent(ctx, PlaybackService::class.java).setAction("update")) }
             catch (e: Throwable) { android.util.Log.w("PulsePlayback", "служба не запущена: $e") }
         }
 
         fun stop(ctx: Context) {
             last = null
-            if (running) ctx.stopService(Intent(ctx, PlaybackService::class.java))
+            val s = inst
+            // к службе может быть привязан плеер оболочки — тогда stopService её не уничтожит: убираем уведомление
+            // и гасим сессию сами
+            if (s != null) s.main.post { if (inst === s) s.halt() }
+            else if (running) ctx.stopService(Intent(ctx, PlaybackService::class.java))
         }
     }
 
@@ -73,13 +90,23 @@ class PlaybackService : Service() {
     val main = Handler(Looper.getMainLooper())
     private var shown = ""           // что сейчас в уведомлении: название|исполнитель|играет|обложка — без изменений не перерисовываем
     private var fg = false
+    @Volatile var started = false
     private var metaKey = ""
     // 12.12 процессор и Wi‑Fi отпускаем не сразу после паузы: трек кончился — пауза — следующий ещё грузится.
     // Раньше замки снимались в эту секунду, и при выключенном экране телефон засыпал, не начав следующий трек
     private val releaseLater = Runnable { if (last?.playing != true) release() }
-    private val pauseStop = Runnable { if (last?.playing != true) { last = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
+    private val pauseStop = Runnable { if (last?.playing != true) { last = null; halt() } }
 
-    private fun act(a: String, arg: Double? = null) { PulsePlugin.instance?.sendMedia(a, arg) }
+    /** музыка больше не нужна: уведомление убрать, сессию погасить, замки отпустить, службу остановить */
+    fun halt() {
+        main.removeCallbacks(pauseStop); main.removeCallbacks(releaseLater)
+        release(); dropFocus()
+        try { session.setPlaybackState(PlaybackStateCompat.Builder().setState(PlaybackStateCompat.STATE_STOPPED, 0, 0f).build()); session.isActive = false } catch (_: Throwable) {}
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); fg = false; shown = ""; metaKey = ""
+        started = false; stopSelf()
+    }
+
+    private fun act(a: String, arg: Double? = null) { android.util.Log.i("PulsePlayback", "кнопка: $a" + (if (PulsePlugin.instance == null) " (окна нет)" else "")); PulsePlugin.instance?.sendMedia(a, arg) }
 
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) { if (i?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) act("pause") }
@@ -94,7 +121,14 @@ class PlaybackService : Service() {
         }
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    // подключение браузера медиатеки: системное действие или действие vivo (подменяем на системное — сама
+    // MediaBrowserService отвечает только на своё)
+    override fun onBind(intent: Intent?): IBinder? =
+        super.onBind(if (intent?.action == VIVO) Intent(intent).setAction(MediaBrowserServiceCompat.SERVICE_INTERFACE) else intent)
+
+    override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: android.os.Bundle?): MediaBrowserServiceCompat.BrowserRoot = MediaBrowserServiceCompat.BrowserRoot("pulse", null)
+
+    override fun onLoadChildren(parentId: String, result: MediaBrowserServiceCompat.Result<MutableList<MediaBrowserCompat.MediaItem>>) { result.sendResult(mutableListOf()) }
 
     override fun onCreate() {
         super.onCreate()
@@ -120,8 +154,10 @@ class PlaybackService : Service() {
             packageManager.getLaunchIntentForPackage(packageName)?.let {
                 setSessionActivity(PendingIntent.getActivity(this@PlaybackService, 2, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }
-            isActive = true
+            // активной сессия становится с первым треком (refresh), а не при подключении плеера оболочки —
+            // иначе в шторке висела бы пустая карточка «Пульса»
         }
+        sessionToken = session.sessionToken
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Pulse:playback").apply { setReferenceCounted(false) }
         val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -131,7 +167,8 @@ class PlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        started = true
+        if (intent?.getStringExtra("k") == KEY) when (intent?.action) {
             "act:prev" -> act("previoustrack")
             "act:toggle" -> act(if (last?.playing == true) "pause" else "play")
             "act:next" -> act("nexttrack")
@@ -145,7 +182,7 @@ class PlaybackService : Service() {
                 val n = notification(MediaArgs())
                 if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(ID, n)
             } catch (e: Throwable) { android.util.Log.w("PulsePlayback", "startForeground перед остановкой: $e") }
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
+            halt(); return START_NOT_STICKY
         }
         refresh(a)
         return START_NOT_STICKY
@@ -166,6 +203,12 @@ class PlaybackService : Service() {
             .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, a.artist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, a.album)
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, if (a.duration > 0) (a.duration * 1000).toLong() else -1L)
+        // адрес обложки — для плееров оболочек и машин, которые берут картинку по ссылке, а не из сессии
+        if (a.cover.startsWith("https://")) {
+            md.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, a.cover)
+            md.putString(MediaMetadataCompat.METADATA_KEY_ART_URI, a.cover)
+            md.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, a.cover)
+        }
         cover?.let {
             md.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
             md.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, it)
@@ -201,7 +244,7 @@ class PlaybackService : Service() {
     }
 
     private fun pi(code: Int, action: String): PendingIntent =
-        PendingIntent.getService(this, code, Intent(this, PlaybackService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        PendingIntent.getService(this, code, Intent(this, PlaybackService::class.java).setAction(action).putExtra("k", KEY), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun notification(a: MediaArgs): Notification {
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
@@ -293,7 +336,7 @@ class PlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        running = false
+        running = false; started = false
         if (inst === this) inst = null
         fg = false
         main.removeCallbacks(pauseStop); main.removeCallbacks(releaseLater)

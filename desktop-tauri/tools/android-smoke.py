@@ -117,6 +117,13 @@ print('===== шторка: сессии =====')
 blk = msd.split('Sessions Stack')[-1] if 'Sessions Stack' in msd else msd
 for l in [l for l in blk.splitlines() if re.search(r'Pulse|ru\.pulse|state=|metadata', l)][:14]:
     print(l.strip()[:300])
+# кнопки: системная «пауза» и «дальше» (как с наушников / экрана блокировки) должны дойти до службы → в окно
+sh('shell', 'cmd', 'media_session', 'dispatch', 'pause'); time.sleep(1)
+sh('shell', 'cmd', 'media_session', 'dispatch', 'next'); time.sleep(1)
+# точка подключения для плееров оболочек (браузер медиатеки, vivo Origin Player)
+for act in ('android.media.browse.MediaBrowserService', 'com.vivo.musicwidgetmix.support.service'):
+    q = sh('shell', 'cmd', 'package', 'query-services', '--brief', '-a', act, timeout=60).decode(errors='replace')
+    print('служба для', act, ':', 'есть' if 'ru.pulse' in q else 'НЕТ')
 sh('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3)
 shot('шторка')
 sh('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(1)
@@ -153,7 +160,7 @@ with open(os.path.join(OUT, 'logcat.txt'), 'wb') as f:
 pid = sh('shell', 'pidof', PKG).decode().strip()
 print('процесс жив:', bool(pid), pid)
 # главное из журнала — прямо в лог сборки (файлы сборки из этой среды не скачать)
-KEY = re.compile(r'FATAL|AndroidRuntime|panicked|RustStdoutStderr|Tauri|tauri|PulsePlugin|PlaybackService|ru\.pulse|chromium.*(Uncaught|Console)|DEBUG\s*:|libc\s*:|SIGSEGV|SIGABRT|backtrace|  #\d\d pc ')
+KEY = re.compile(r'FATAL|AndroidRuntime|panicked|RustStdoutStderr|Tauri|tauri|PulsePlugin|PlaybackService|PulsePlayback|ru\.pulse|chromium.*(Uncaught|Console)|DEBUG\s*:|libc\s*:|SIGSEGV|SIGABRT|backtrace|  #\d\d pc ')
 lines = [l for l in log.decode(errors='replace').splitlines() if KEY.search(l)]
 print(f'===== журнал: {len(lines)} строк =====')
 for l in lines[:400]:

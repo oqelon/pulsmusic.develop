@@ -9,10 +9,18 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application>
+        <!-- служба воспроизведения — она же браузер медиатеки: к ней подключаются плееры оболочек (vivo Origin Player:
+             карточка в центре управления, на экране блокировки, «Остров»), машины и часы. Открыта наружу, как у всех
+             музыкальных программ: управлять можно только тем, что и так видно в шторке -->
         <service
             android:name="ru.pulse.mobile.PlaybackService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+                <action android:name="com.vivo.musicwidgetmix.support.service" />
+            </intent-filter>
+        </service>
         <provider
             android:name="ru.pulse.mobile.PulseFileProvider"
             android:authorities="${applicationId}.pulse.files"
