@@ -70,11 +70,15 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         // 13.12 проверка шторки в сборке (tools/android-smoke.py): запуск с --ez pulse_test_media true — интерфейс
         // сообщает о «треке» тем же путём, что плеер (navigator.mediaSession), и служба должна показать плеер в шторке
         if (activity.intent?.getBooleanExtra("pulse_test_media", false) == true) {
-            webView.postDelayed({
-                webView.evaluateJavascript("(function(){try{var ms=navigator.mediaSession;ms.metadata=new MediaMetadata({title:'Проверка шторки',artist:'Пульс',album:'Тест',artwork:[]});ms.playbackState='playing';ms.setPositionState({duration:180,position:5,playbackRate:1});return 'ok'}catch(e){return 'ERR '+e}})()") { r ->
-                    android.util.Log.i("PulsePlugin", "проверка шторки: $r")
+            // интерфейс может ещё загружаться (медленный эмулятор) — пробуем раз в 3 с, пока не ответит «ok» (до 10 раз)
+            val js = "(function(){try{var ms=navigator.mediaSession;if(!ms||!window.pulse)return 'wait';ms.metadata=new MediaMetadata({title:'Проверка шторки',artist:'Пульс',album:'Тест',artwork:[]});ms.playbackState='playing';ms.setPositionState({duration:180,position:5,playbackRate:1});if(window.pulse.mediaExtra)window.pulse.mediaExtra({liked:true,shuffle:false,repeat:0,id:'test'});return 'ok'}catch(e){return 'ERR '+e}})()"
+            var done = false
+            for (k in 0 until 10) webView.postDelayed({
+                if (!done) webView.evaluateJavascript(js) { r ->
+                    android.util.Log.i("PulsePlugin", "проверка шторки (${k + 1}): $r")
+                    if (r?.contains("ok") == true) done = true
                 }
-            }, 12000)
+            }, 8000L + k * 3000L)
         }
         // «Назад» (кнопка и жест): сначала спрашиваем интерфейс — он закроет меню, плеер, очередь или вернёт на
         // прошлую страницу; если закрывать нечего — сворачиваем «Пульс», а не закрываем (музыка играет дальше).

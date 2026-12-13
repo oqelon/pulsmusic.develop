@@ -107,7 +107,7 @@ tour('411')
 # плеер в шторке: «трек» тем же путём, что у плеера (navigator.mediaSession → служба), затем смотрим, что видит система
 sh('shell', 'am', 'force-stop', PKG)
 sh('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity', '--ez', 'pulse_test_media', 'true')
-time.sleep(26)
+time.sleep(45)
 ntf = sh('shell', 'dumpsys', 'notification', '--noredact', timeout=60).decode(errors='replace')
 msd = sh('shell', 'dumpsys', 'media_session', timeout=60).decode(errors='replace')
 print('===== шторка: уведомления ru.pulse =====')
