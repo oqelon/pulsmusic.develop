@@ -104,6 +104,23 @@ if tap(r'Продолжить без входа', 4) or tap(r'Пропустит
     pass
 tour('411')
 
+# плеер в шторке: «трек» тем же путём, что у плеера (navigator.mediaSession → служба), затем смотрим, что видит система
+sh('shell', 'am', 'force-stop', PKG)
+sh('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity', '--ez', 'pulse_test_media', 'true')
+time.sleep(26)
+ntf = sh('shell', 'dumpsys', 'notification', '--noredact', timeout=60).decode(errors='replace')
+msd = sh('shell', 'dumpsys', 'media_session', timeout=60).decode(errors='replace')
+print('===== шторка: уведомления ru.pulse =====')
+for l in [l for l in ntf.splitlines() if 'ru.pulse' in l or 'Проверка шторки' in l][:12]:
+    print(l.strip()[:300])
+print('===== шторка: сессии =====')
+blk = msd.split('Sessions Stack')[-1] if 'Sessions Stack' in msd else msd
+for l in [l for l in blk.splitlines() if re.search(r'Pulse|ru\.pulse|state=|metadata', l)][:14]:
+    print(l.strip()[:300])
+sh('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3)
+shot('шторка')
+sh('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(1)
+
 # узкий телефон: 360 точек
 sh('shell', 'wm', 'density', '480')
 time.sleep(8)

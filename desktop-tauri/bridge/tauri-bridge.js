@@ -277,7 +277,7 @@
     var TW = window.__TAURI__ && window.__TAURI__.window, TV = window.__TAURI__ && window.__TAURI__.webview;
     var REF_W = 1280, REF_H = 800, cur = 1, on = true, tm = 0;
     // Android: раскладка для телефона, страница в обычном масштабе (размеры — в точках экрана)
-    if (ANDROID) { P.fitZoom = function () { return 1; }; P.setFit = function () {}; P.getFit = function () { return false; }; try { document.documentElement.style.setProperty('--pz', '1'); } catch (e) {} return; }
+    if (ANDROID) { P.fitZoom = function () { return 1; };   /* setFit/getFit нет: в настройках нет и пункта «Масштаб под размер окна» */ try { document.documentElement.style.setProperty('--pz', '1'); } catch (e) {} return; }
     try { on = localStorage.getItem('pulse.fit') !== '0'; } catch (e) {}
     P.fitZoom = function (lw, lh, enabled) { if (!enabled || !(lw > 0) || !(lh > 0)) return 1; var z = Math.min(lw / REF_W, lh / REF_H); return Math.max(0.2, Math.min(6, Math.round(z * 1000) / 1000)); };
     var setPz = function (z) { try { document.documentElement.style.setProperty('--pz', String(z)); } catch (e) {} };
@@ -623,6 +623,14 @@
     // Android; кнопки из шторки, с экрана блокировки и наушников вызывают те же обработчики, что поставил плеер
     var ms = navigator.mediaSession;
     if (!ms) { ms = {}; try { Object.defineProperty(navigator, 'mediaSession', { value: ms, configurable: true }); } catch (e) {} }
+    // 13.12 ГЛАВНАЯ ПРИЧИНА «в шторке ничего не играет»: в WebView Android нет MediaMetadata, и плеер, создавая
+    // new MediaMetadata(...), падал внутри try — сведения о треке сюда не приходили, служба получала только «stop».
+    // Делаем MediaMetadata сами — то же, что в браузере: title, artist, album, artwork
+    if (typeof window.MediaMetadata !== 'function') {
+      window.MediaMetadata = function MediaMetadata(o) { o = o || {}; this.title = String(o.title || ''); this.artist = String(o.artist || ''); this.album = String(o.album || ''); this.artwork = [].concat(o.artwork || []); };
+    }
+    // мини-окно поверх программ и «масштаб под окно» — только на компьютере
+    delete P.miniOpen; delete P.setFit; delete P.getFit;
     var H = {}, cur = { title: '', artist: '', album: '', cover: '', playing: false, position: 0, duration: 0 }, has = false, tm = 0, meta = null, pstate = 'none';
     var send = function () {
       clearTimeout(tm);
@@ -644,7 +652,8 @@
         if (m) {
           cur.title = String(m.title || ''); cur.artist = String(m.artist || ''); cur.album = String(m.album || '');
           var art = [].concat(m.artwork || []), best = '';
-          art.forEach(function (a) { if (a && /^https:/.test(a.src || '') && (!best || /400x400/.test(a.sizes || ''))) best = a.src; });
+          // обложка для шторки и экрана блокировки — самая крупная из предложенных (1000×1000; служба уменьшит до 512)
+          var bestN = 0; art.forEach(function (a) { var n = parseInt(String((a && a.sizes) || '').split('x')[0], 10) || 1; if (a && /^https:/.test(a.src || '') && n >= bestN) { bestN = n; best = a.src; } });
           cur.cover = best;
         }
         send();

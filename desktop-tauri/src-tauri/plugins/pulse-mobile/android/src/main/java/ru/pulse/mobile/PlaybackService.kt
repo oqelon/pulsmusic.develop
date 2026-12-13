@@ -235,7 +235,12 @@ class PlaybackService : Service() {
             val bmp = try {
                 val c = URL(u).openConnection() as HttpURLConnection
                 c.connectTimeout = 8000; c.readTimeout = 8000
-                c.inputStream.use { BitmapFactory.decodeStream(it) }?.let { fit(it) }
+                // 13.12 обложка 1000×1000: сначала только размер, потом чтение с уменьшением в 2 раза — в памяти ~1 МБ, а не 4
+                val bytes = c.inputStream.use { it.readBytes() }
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+                var smp = 1; while (maxOf(o.outWidth, o.outHeight) / (smp * 2) >= 512) smp *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = smp })?.let { fit(it) }
             } catch (_: Throwable) { null }
             main.post { if (u == coverUrl && bmp != null) { cover = bmp; last?.let { if (running) refresh(it) } } }
         }

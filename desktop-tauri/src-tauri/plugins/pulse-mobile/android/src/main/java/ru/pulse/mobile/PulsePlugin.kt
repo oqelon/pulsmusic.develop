@@ -62,6 +62,15 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
         wv = webView
         crashGuard()
+        // 13.12 проверка шторки в сборке (tools/android-smoke.py): запуск с --ez pulse_test_media true — интерфейс
+        // сообщает о «треке» тем же путём, что плеер (navigator.mediaSession), и служба должна показать плеер в шторке
+        if (activity.intent?.getBooleanExtra("pulse_test_media", false) == true) {
+            webView.postDelayed({
+                webView.evaluateJavascript("(function(){try{var ms=navigator.mediaSession;ms.metadata=new MediaMetadata({title:'Проверка шторки',artist:'Пульс',album:'Тест',artwork:[]});ms.playbackState='playing';ms.setPositionState({duration:180,position:5,playbackRate:1});return 'ok'}catch(e){return 'ERR '+e}})()") { r ->
+                    android.util.Log.i("PulsePlugin", "проверка шторки: $r")
+                }
+            }, 12000)
+        }
         // «Назад» (кнопка и жест): сначала спрашиваем интерфейс — он закроет меню, плеер, очередь или вернёт на
         // прошлую страницу; если закрывать нечего — сворачиваем «Пульс», а не закрываем (музыка играет дальше).
         // Раньше «Назад» листал историю WebView — после входа можно было попасть обратно на страницу Яндекса
@@ -207,8 +216,23 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun media(invoke: Invoke) {
         val a = invoke.parseArgs(MediaArgs::class.java)
+        if (a.playing) askNotify()
         try { PlaybackService.update(activity.applicationContext, a); invoke.resolve() }
         catch (e: Throwable) { invoke.reject(e.message ?: "служба не запустилась") }
+    }
+
+    /** 13.12 Android 13+: разрешение на уведомления спрашиваем один раз — при первом запуске музыки, когда человек
+     *  сам нажал «Играть» и понятно, зачем оно. Плеер в шторке и на экране блокировки от него не зависит (уведомления
+     *  медиасессии Android показывает и без него), но без разрешения служба воспроизведения не видна в шторке
+     *  на части оболочек. Отказ не повторяем — дальше человек решает сам в настройках */
+    private fun askNotify() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val perm = "android.permission.POST_NOTIFICATIONS"
+        if (androidx.core.content.ContextCompat.checkSelfPermission(activity, perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val sp = activity.getSharedPreferences("pulse", android.content.Context.MODE_PRIVATE)
+        if (sp.getBoolean("askedNotify", false)) return
+        sp.edit().putBoolean("askedNotify", true).apply()
+        activity.runOnUiThread { try { androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(perm), 7101) } catch (_: Throwable) {} }
     }
 
     @Command
