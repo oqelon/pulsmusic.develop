@@ -33,6 +33,11 @@ class MediaArgs {
     var playing: Boolean = false
     var position: Double = 0.0
     var duration: Double = 0.0
+    // 13.12 для кнопок «перемешать» и «в любимое» в шторке, на экране блокировки и в плеерах оболочек
+    var shuffle: Boolean = false
+    var repeat: Int = 0          // 0 — выкл, 1 — очередь, 2 — один трек
+    var liked: Boolean = false
+    var id: String = ""
 }
 
 @InvokeArg

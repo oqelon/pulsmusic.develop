@@ -23,6 +23,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.RatingCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
@@ -54,6 +55,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
         // vivo OriginOS: «Origin Player» подключается только к службам с этим действием (иначе управляет программой
         // через общий контроллер с одними базовыми кнопками)
         const val VIVO = "com.vivo.musicwidgetmix.support.service"
+        // ключи карточки vivo (com.vivo.musicwidgetmix) в метаданных сессии: без набора возможностей она гасит все
+        // свои кнопки, с ним показывает сердце и режим повтора. Имена — как у vivo (см. LastWave, OriginOsMusicCard.kt)
+        private const val VIVO_SUPPORT = "vivomusicmix.media.metadata.support_event"
+        private const val VIVO_LOOP = "vivomusicmix.media.metadata.LOOP_MODE"
+        private const val VIVO_PLAY_MODE = "vivomusicmix.media.action.PLAY_MODE"
+        // управление (1), сведения (2), обложка (4), перемотка (16), сердце (64), режим повтора (128)
+        private const val VIVO_EVENTS = 1L or 2L or 4L or 16L or 64L or 128L
+        const val A_SHUFFLE = "pulse.shuffle"
+        const val A_LIKE = "pulse.like"
         // служба открыта наружу (для плееров оболочек), поэтому кнопки уведомления несут секрет этого запуска:
         // чужая программа не сможет переключать треки, запуская службу с действием «act:next»
         private val KEY = java.util.UUID.randomUUID().toString()
@@ -149,7 +159,21 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 override fun onSkipToNext() { act("nexttrack") }
                 override fun onSkipToPrevious() { act("previoustrack") }
                 override fun onSeekTo(pos: Long) { act("seekto", pos / 1000.0) }
+                // свои кнопки: «перемешать» и «в любимое» (шторка Android 13+, экран блокировки, оболочки)
+                override fun onCustomAction(action: String?, extras: android.os.Bundle?) {
+                    when (action) {
+                        A_SHUFFLE -> act("shuffle")
+                        A_LIKE -> act("like")
+                        // vivo Origin Player: кнопка режима — по кругу «список → один трек → перемешать»
+                        VIVO_PLAY_MODE -> act("loop", (extras?.getInt(VIVO_LOOP, 0) ?: 0).toDouble())
+                    }
+                }
+                // сердце в плеерах, которые ставят оценку (vivo Origin Player, часы, машины)
+                override fun onSetRating(rating: RatingCompat?) {
+                    if (rating?.ratingStyle == RatingCompat.RATING_HEART && rating.hasHeart() != (last?.liked == true)) act("like")
+                }
             })
+            setRatingType(RatingCompat.RATING_HEART)
             // нажатие на плеер в шторке / на экране блокировки / в острове оболочки — открыть «Пульс»
             packageManager.getLaunchIntentForPackage(packageName)?.let {
                 setSessionActivity(PendingIntent.getActivity(this@PlaybackService, 2, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
@@ -172,6 +196,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             "act:prev" -> act("previoustrack")
             "act:toggle" -> act(if (last?.playing == true) "pause" else "play")
             "act:next" -> act("nexttrack")
+            "act:shuffle" -> act("shuffle")
+            "act:like" -> act("like")
         }
         val a = last
         if (a == null) {
@@ -213,19 +239,27 @@ class PlaybackService : MediaBrowserServiceCompat() {
             md.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
             md.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, it)
         }
+        // номер трека (карточка vivo замечает новый трек по смене номера), сердце и режим повтора
+        md.putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, a.id.ifEmpty { (a.title + "|" + a.artist).hashCode().toString(16) })
+        md.putRating(MediaMetadataCompat.METADATA_KEY_USER_RATING, RatingCompat.newHeartRating(a.liked))
+        md.putLong(VIVO_SUPPORT, VIVO_EVENTS)
+        md.putLong(VIVO_LOOP, if (a.shuffle) 3L else if (a.repeat == 2) 2L else 1L)
         // 12.12 метаданные с обложкой (картинки по ~1 МБ) уходят системе только когда трек или обложка сменились —
         // раньше уходили при каждой паузе, перемотке и смене состояния
-        val mk = a.title + "\u0001" + a.artist + "\u0001" + a.album + "\u0001" + a.duration + "\u0001" + (cover?.generationId ?: 0)
+        val mk = a.title + "\u0001" + a.artist + "\u0001" + a.album + "\u0001" + a.duration + "\u0001" + (cover?.generationId ?: 0) + "\u0001" + a.liked + a.shuffle + a.repeat + a.id
         if (mk != metaKey) { metaKey = mk; session.setMetadata(md.build()) }
         session.setPlaybackState(PlaybackStateCompat.Builder()
             .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or
                 PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO or
                 PlaybackStateCompat.ACTION_STOP)
             .setState(if (a.playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, (a.position * 1000).toLong(), if (a.playing) 1f else 0f)
+            // Android 13+ и оболочки рисуют эти две кнопки рядом с «назад / играть / дальше» — значками «Пульса»
+            .addCustomAction(PlaybackStateCompat.CustomAction.Builder(A_SHUFFLE, if (a.shuffle) "Не перемешивать" else "Перемешать", if (a.shuffle) R.drawable.ic_pulse_shuffle_on else R.drawable.ic_pulse_shuffle).build())
+            .addCustomAction(PlaybackStateCompat.CustomAction.Builder(A_LIKE, if (a.liked) "Убрать из любимого" else "В любимое", if (a.liked) R.drawable.ic_pulse_like_on else R.drawable.ic_pulse_like).build())
             .build())
         if (!session.isActive) session.isActive = true
         // уведомление — только когда изменилось видимое (иначе лишние перерисовки и ограничение частоты у Android)
-        val key = a.title + "\u0001" + a.artist + "\u0001" + a.playing + "\u0001" + (cover?.generationId ?: 0)
+        val key = a.title + "\u0001" + a.artist + "\u0001" + a.playing + "\u0001" + (cover?.generationId ?: 0) + "\u0001" + a.liked + a.shuffle
         if (key != shown || !fg) {
             shown = key
             val n = notification(a)
@@ -267,6 +301,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .addAction(NotificationCompat.Action(R.drawable.ic_pulse_prev, "Предыдущий трек", pi(11, "act:prev")))
             .addAction(NotificationCompat.Action(if (a.playing) R.drawable.ic_pulse_pause else R.drawable.ic_pulse_play, if (a.playing) "Пауза" else "Играть", pi(12, "act:toggle")))
             .addAction(NotificationCompat.Action(R.drawable.ic_pulse_next, "Следующий трек", pi(13, "act:next")))
+            // в развёрнутом плеере (Android 10–12 и оболочки, которые рисуют само уведомление) — ещё две кнопки
+            .addAction(NotificationCompat.Action(if (a.shuffle) R.drawable.ic_pulse_shuffle_on else R.drawable.ic_pulse_shuffle, if (a.shuffle) "Не перемешивать" else "Перемешать", pi(14, "act:shuffle")))
+            .addAction(NotificationCompat.Action(if (a.liked) R.drawable.ic_pulse_like_on else R.drawable.ic_pulse_like, if (a.liked) "Убрать из любимого" else "В любимое", pi(15, "act:like")))
             .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
     }

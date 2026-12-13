@@ -631,7 +631,7 @@
     }
     // мини-окно поверх программ и «масштаб под окно» — только на компьютере
     delete P.miniOpen; delete P.setFit; delete P.getFit;
-    var H = {}, cur = { title: '', artist: '', album: '', cover: '', playing: false, position: 0, duration: 0 }, has = false, tm = 0, meta = null, pstate = 'none';
+    var H = {}, cur = { title: '', artist: '', album: '', cover: '', playing: false, position: 0, duration: 0, shuffle: false, repeat: 0, liked: false, id: '' }, has = false, tm = 0, meta = null, pstate = 'none', extraH = null;
     var send = function () {
       clearTimeout(tm);
       tm = setTimeout(function () {
@@ -662,7 +662,16 @@
         pstate = String(v || 'none'); cur.playing = pstate === 'playing'; if (pstate === 'none') has = false; send();
       } });
     } catch (e) { enote('android', 'mediaSession: ' + e); }
+    // 13.12 кнопки «перемешать», «в любимое» и режим повтора (vivo) — в шторке, на экране блокировки, в плеерах оболочек.
+    // Интерфейс сообщает их состояние (mediaExtra) и принимает нажатия (onMediaAction)
+    P.mediaExtra = function (o) {
+      var ch = false;
+      ['shuffle', 'repeat', 'liked', 'id'].forEach(function (k) { if (o && o[k] !== undefined && cur[k] !== o[k]) { cur[k] = o[k]; ch = true; } });
+      if (ch && has) send();
+    };
+    P.onMediaAction = function (f) { extraH = typeof f === 'function' ? f : null; };
     window.__pulseMedia = function (a, v) {
+      if (a === 'shuffle' || a === 'like' || a === 'loop') { if (extraH) try { extraH(a, v); } catch (e) {} return; }
       var f = H[a];
       if (a === 'seekto') { if (f) f({ action: 'seekto', seekTime: +v || 0 }); return; }
       if (!f && a === 'play' && H.pause === undefined) return;
