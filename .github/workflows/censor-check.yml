@@ -1,0 +1,21 @@
+# Разовая проверка каталога Яндекс Музыки (только метаданные): есть ли оригинальные версии у зацензуренных треков.
+# Запускается пушем во временную ветку censor-check, результат — в предрелиз censor-check. Ветку потом удалить.
+name: Проверка каталога (цензура)
+on:
+  push:
+    branches: [censor-check]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Проверка
+        run: python3 tools/censor-check/check.py tools/censor-check/sample.json > result.json; python3 -c "import json;print(json.dumps(json.load(open('result.json'))['summary'],ensure_ascii=False,indent=1))"
+      - name: Результат в предрелиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view censor-check -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create censor-check -R "$GITHUB_REPOSITORY" --prerelease --title "Проверка каталога (временно)" --notes "Разовая проверка метаданных каталога. Удалить после разбора." --target "$GITHUB_SHA"
+          gh release upload censor-check result.json -R "$GITHUB_REPOSITORY" --clobber
