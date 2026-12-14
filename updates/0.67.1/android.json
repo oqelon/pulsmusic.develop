@@ -1,0 +1,16 @@
+{
+  "version": "0.67.1",
+  "engine": "tauri",
+  "arm64": {
+    "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.67.1/Pulse-Android-arm64.apk",
+    "sha256": "c8eddd20927e23adb22a84ad3926190e70baba1e1008976d8b86d95efaef7744",
+    "size": 28309199,
+    "sig": "1uktoY3eRJ20b2zQj+PXRnpcpmYEaqxnVxzjYKYuo4gh5etj5P3gPuOq3eMbMfm9Aa30zzDWnAIlqRoW1YjBCg=="
+  },
+  "x64": {
+    "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.67.1/Pulse-Android-x64.apk",
+    "sha256": "c182a02f22983d02e770f461f167a562571ebca38c279a14f0d477c1a580c542",
+    "size": 29112009,
+    "sig": "G86HY1CuC8cxZEV8i18xV2eKYfD2NSxNYgA2iQiQBZH8jPnxj65p0uR4mM1vRuhg7r3VROaENmhjS+1fhu95BQ=="
+  }
+}

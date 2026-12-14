@@ -1,19 +1,18 @@
 {
-  "version": "0.67.0",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.67.0/pulse-app-0.67.0.zip",
-  "sha256": "b2265c43204b91085e70e121e6d1b33de352ab02b55a949d7e539fbd153ae686",
+  "version": "0.67.1",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.67.1/pulse-app-0.67.1.zip",
+  "sha256": "0b3c2c1ac0a409f7eb3b02f2b051f635848917495d26eee6bc8aa1513e46b0d7",
   "size": 1155195,
   "minElectron": "33.2.1",
   "date": "2026-12-14",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "DJ Пульс: музыка без конца сетами по 3–5 треков, а между сетами DJ говорит голосом о том, что звучит. Включается первой карточкой на главной",
-    "DJ понимает просьбу словами — настроение, «новое» или «любимое», русское или зарубежное; два быстрых пропуска — и DJ сразу меняет сет",
-    "Пока DJ говорит, музыка плавно приглушается, а на его экране слова загораются вместе с голосом",
-    "Мини-плеер на телефоне: название и исполнитель занимают всё место до кнопок и гаснут, только если не помещаются",
-    "Android: кнопки большого плеера не мигают при смене трека"
+    "DJ Пульс: подборки ровно по 5 треков одного характера, и DJ говорит один раз — в начале подборки, рассказывая, что включает",
+    "Когда DJ говорит, сам открывается его экран: слова проступают из размытия вместе с голосом",
+    "На экране музыки DJ — те же кнопки, полоса и «Нравится», что в большом плеере",
+    "Голос DJ чище и громче, музыка под ним приглушается сильнее"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "Eq3FkSvQ1VjL84ou47k1na2Kyf0lnGqYCxu1iHhE0YZwNQm++iKb/XGWPG12JYeq8hvqw7u6TojxUoRoa0auDQ=="
+  "sig": "V+yUPpcUMUc9IoElGoMWWVZo2Mku82sXBeNR4gcg5b7TMqnhGlZsdVJxZsO6Ns2PJbYSGgBrA9/aIgSfMNkRCw=="
 }
