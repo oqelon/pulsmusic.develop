@@ -1,0 +1,18 @@
+{
+  "version": "0.67.2",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.67.2/pulse-app-0.67.2.zip",
+  "sha256": "f40cb901e04813bad2b76a6d2b4634d435e51b7ab8f8abf60682fa46af3c9ff6",
+  "size": 1155195,
+  "minElectron": "33.2.1",
+  "date": "2026-12-15",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "DJ Пульс: музыка играет в обычном большом плеере — те же кнопки; фон цвета интерфейса, внизу знак DJ, от которого на басах расходятся волны",
+    "Белая кнопка DJ слева внизу плеера — DJ скажет пару слов о том, что звучит; в меню «⋯» — «Попросить другое» и «Выключить DJ»",
+    "Голос DJ без обработки, как записан: чище, без «песка»",
+    "Остров на «Стопке» больше не накрывает кнопки лайком, громкостью и другими событиями; события сменяются без наложения текста, длинные сообщения дочитываются до конца"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "iZPh6jWTmIDbfLX7cWL4w99QJB1RrrTDH6pRJTDchXY4G+iZVf/3u+EFMreFdAY6FuCqsM7rvfsOUDaxAIbRAw=="
+}
