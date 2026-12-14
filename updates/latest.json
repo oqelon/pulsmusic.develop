@@ -1,16 +1,18 @@
 {
-  "version": "0.65.1",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.65.1/pulse-app-0.65.1.zip",
-  "sha256": "a05a5791663d33aa0c55bde82775eb11bed68c2dab6f2a03427855765ac4e10e",
+  "version": "0.65.2",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.65.2/pulse-app-0.65.2.zip",
+  "sha256": "1ca552f0a00673be13490385bcb580148e53dedf00cbe6d79fd86333b4136ea0",
   "size": 1155195,
   "minElectron": "33.2.1",
   "date": "2026-12-14",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Компьютер: шапки исполнителя, альбома, плейлиста и «Любимого» при прокрутке снова плавно растворяются, как раньше",
-    "Телефон: карточки в «Стопке» больше не обрезаются по краю экрана"
+    "Android: уведомления, когда «Пульс» свёрнут или закрыт — сообщения с аватаркой, именем и текстом, ответ прямо из шторки и «Прочитано»",
+    "Android: уведомления о заявках в друзья («Принять») и приглашениях в «Искру» («Присоединиться»)",
+    "Android: уведомление о новой версии — «Пульс» проверяет обновления сам, даже когда закрыт",
+    "Переключатель уведомлений — в «Настройки → Аккаунт»"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "tM4VCds8t/itF4YCqqHLwbpnLo8OLDubNeJbuhq+h0ocZoESZZ7axEQSnZkclV2v9HDAQ1VW92aJI0MuFwMFCg=="
+  "sig": "HbDngIgfw7DjynZKD9xrCOb/c6WEkWxY+MYYYYtNi7z02L1gJKaIwEQMQLx8WQKLVDojz+AXMQ2vPuJ1UstECQ=="
 }
