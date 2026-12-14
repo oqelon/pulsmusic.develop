@@ -13,8 +13,8 @@ for v in irina denis dmitri ruslan; do
   stat -c %s $b.onnx > out/$v-size.txt
   for s in 1.0 0.88; do
     n=$v; [ "$s" = 0.88 ] && n=$v-bystree
-    python3 synth.py $b.onnx $s $n.wav && ffmpeg -loglevel error -y -i $n.wav -codec:a libmp3lame -q:a 3 out/$n.mp3 || echo "сбой $n"
+    python3 synth.py $b.onnx $s out/$n.wav || echo "сбой $n"
   done
 done
 ls -la out
-ls out/*.mp3 >/dev/null
+ls out/*.wav >/dev/null
