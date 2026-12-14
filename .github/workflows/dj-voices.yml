@@ -1,0 +1,20 @@
+# Служебное: образцы голосов для DJ Пульс (выкладывается в пред-релиз dj-voices)
+name: Голоса DJ
+on:
+  push:
+    branches: [main]
+    paths: ['tools/dj-voices/**', '.github/workflows/dj-voices.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/dj-voices/run.sh
+          gh release view dj-voices -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create dj-voices -R "$GITHUB_REPOSITORY" --title "Голоса DJ (служебный)" --notes "Служебные образцы голосов для выбора голоса DJ Пульс." --prerelease --latest=false
+          gh release upload dj-voices tools/dj-voices/out/* -R "$GITHUB_REPOSITORY" --clobber
