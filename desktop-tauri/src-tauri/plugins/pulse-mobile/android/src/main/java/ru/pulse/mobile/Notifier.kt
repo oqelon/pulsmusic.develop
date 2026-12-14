@@ -82,7 +82,33 @@ object Notifier {
 
     // ---------- аватарки ----------
     /** круглая аватарка: фото из профиля (в кэше на сутки) или первая буква имени на сером круге — как в приложении */
-    fun avatar(ctx: Context, uid: String, name: String, url: String): Bitmap {
+    /** аватарка для уведомления: фото человека (или фигуры PRO) и маленький значок «Пульса» в правом нижнем углу */
+    fun avatar(ctx: Context, uid: String, name: String, url: String): Bitmap = withBadge(ctx, avatarRaw(ctx, uid, name, url))
+    private var appIcon: Bitmap? = null
+    private fun withBadge(ctx: Context, src: Bitmap): Bitmap {
+        val s = 192; val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888); val c = Canvas(out)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        c.drawBitmap(src, Rect(0, 0, src.width, src.height), Rect(0, 0, s, s), p)
+        val icon = appIcon ?: try {
+            val d = ctx.packageManager.getApplicationIcon(ctx.packageName)
+            Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { b -> val cc = Canvas(b); d.setBounds(0, 0, 96, 96); d.draw(cc) }
+        } catch (_: Throwable) { null }
+        appIcon = icon
+        if (icon != null) {
+            val bs = 76f; val x = s - bs; val y = s - bs; val gap = 7f
+            // прозрачное кольцо вокруг значка — сквозь него видно фон уведомления (светлый или тёмный)
+            val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+            c.drawOval(RectF(x - gap, y - gap, s + gap, s + gap), clear)
+            val sv = c.saveLayer(RectF(x, y, s.toFloat(), s.toFloat()), null)
+            c.drawOval(RectF(x, y, s.toFloat(), s.toFloat()), p)
+            p.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            c.drawBitmap(icon, Rect(0, 0, icon.width, icon.height), RectF(x, y, s.toFloat(), s.toFloat()), p)
+            p.xfermode = null
+            c.restoreToCount(sv)
+        }
+        return out
+    }
+    private fun avatarRaw(ctx: Context, uid: String, name: String, url: String): Bitmap {
         val dir = File(ctx.cacheDir, "avatars").apply { mkdirs() }
         val f = File(dir, uid.replace(Regex("[^\\w-]"), "_") + ".png")
         if (url.startsWith("https://")) {
