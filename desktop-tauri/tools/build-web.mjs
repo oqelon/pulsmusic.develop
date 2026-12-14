@@ -31,6 +31,7 @@ const H = h.digest('hex').slice(0, 12);
 rmSync(out, { recursive: true, force: true }); mkdirSync(path.join(out, 'icons'), { recursive: true });
 for (const [k, v] of Object.entries(files)) writeFileSync(path.join(out, k), v);
 writeFileSync(path.join(out, 'ach3d.js'), readFileSync(path.join(tmp, 'dist/ach3d.js')));
+if (existsSync(path.join(tmp, 'dist/dj'))) cpSync(path.join(tmp, 'dist/dj'), path.join(out, 'dj'), { recursive: true });   // 14.12 голос DJ Пульса
 writeFileSync(path.join(out, 'index.html'), readFileSync(path.join(root, 'web/index.html'), 'utf8').split('__H__').join(H));
 writeFileSync(path.join(out, 'sw.js'), readFileSync(path.join(root, 'web/sw.js'), 'utf8').split('__H__').join(H));
 cpSync(path.join(root, 'web/manifest.webmanifest'), path.join(out, 'manifest.webmanifest'));
