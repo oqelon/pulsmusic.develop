@@ -24,7 +24,7 @@ await build({
   nodePaths: process.env.ESBUILD_DIR ? [path.join(process.env.ESBUILD_DIR, 'node_modules')] : [],
 });
 copyFileSync(path.join(src, 'src/index.html'), path.join(out, 'dist/index.html'));
-// 14.12 голос DJ Пульса: реплики mp3 — рядом с app.js (dist/dj/), интерфейс берёт их запросом по мере надобности
+// 14.12 голос DJ Пульса: реплики WAV (как записаны, без обработки) — рядом с app.js (dist/dj/), интерфейс берёт их запросом по мере надобности
 if (existsSync(path.join(src, 'src/assets/dj'))) cpSync(path.join(src, 'src/assets/dj'), path.join(out, 'dist/dj'), { recursive: true });
 const V = path.join(src, 'src/vendor/three-r128/');
 const vendor = ['three.min.js', 'CopyShader.js', 'LuminosityHighPassShader.js', 'EffectComposer.js', 'ShaderPass.js', 'RenderPass.js', 'UnrealBloomPass.js', 'RoomEnvironment.js', 'RoundedBoxGeometry.js'].map((f) => readFileSync(V + f, 'utf8')).join('\n;\n');
