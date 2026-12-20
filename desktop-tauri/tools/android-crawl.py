@@ -16,10 +16,18 @@ PKG = 'ru.pulse.music'
 os.makedirs(OUT, exist_ok=True)
 
 
+ADB_ERR = []
+
+
 def sh(*a, timeout=120):
     try:
-        return subprocess.run(['adb', *a], capture_output=True, timeout=timeout).stdout
+        r = subprocess.run(['adb', *a], capture_output=True, timeout=timeout)
+        if r.returncode != 0 and len(ADB_ERR) < 20:
+            ADB_ERR.append(' '.join(a[:3]) + ': ' + r.stderr.decode(errors='replace')[:160])
+        return r.stdout
     except subprocess.TimeoutExpired:
+        if len(ADB_ERR) < 20:
+            ADB_ERR.append(' '.join(a[:3]) + ': timeout')
         return b''
 
 
@@ -71,7 +79,8 @@ def focus():
 
 
 def start():
-    sh('shell', 'am', 'force-stop', PKG)
+    if not alive():
+        sh('shell', 'am', 'force-stop', PKG)
     sh('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
     for _ in range(20):                      # интерфейс в WebView появляется не сразу: ждём вход или нижнее меню
         time.sleep(2)
@@ -84,10 +93,16 @@ def start():
     for _ in range(6):
         if not tap(r'^(Пропустить|Дальше|Готово|Начать слушать)$', 1.5):
             break
+    print('перезапуск: жива', alive(), 'окно', focus()[:60], flush=True)
 
 
 def crash_log():
-    lg = sh('logcat', '-d', '-v', 'time', '-t', '400', timeout=60).decode(errors='replace')
+    ps = sh('shell', 'ps', '-A', timeout=30).decode(errors='replace')
+    out = ['ps: ' + l for l in ps.splitlines() if 'pulse' in l.lower()][:6]
+    lg = sh('logcat', '-d', '-v', 'time', timeout=90).decode(errors='replace').splitlines()[-1500:]
+    out += [l[:300] for l in lg if re.search(r'pulse|ActivityManager|AndroidRuntime|FATAL|libc |DEBUG  |lowmemory|lmkd|chromium|backtrace|#\d\d pc|Process .* died|ANR|WindowManager.*Window\{', l, re.I)][-60:]
+    return out
+    lg = ''
     return [l[:300] for l in lg.splitlines() if re.search(r'ru\.pulse|ActivityManager.*(died|Killing|crash)|AndroidRuntime|FATAL|libc |DEBUG  |lowmemory|lmkd|chromium.*(Uncaught|crash|Renderer)|backtrace|#\d\d pc', l)][-40:]
 
 
@@ -121,6 +136,8 @@ for name, rx in TABS:
         tap_xy(b); res['taps'] += 1; time.sleep(2.5)
         f = focus(); st = 'ok'
         if not alive():
+            time.sleep(3)
+        if not alive():
             st = 'ПРОГРАММА ЗАКРЫЛАСЬ'; res['crashes'].append([name, lb])
             if len(res.setdefault('crash_logs', [])) < 3:
                 res['crash_logs'].append({'tap': name + ' / ' + lb, 'log': crash_log()})
@@ -129,14 +146,19 @@ for name, rx in TABS:
         elif PKG not in f and f:
             st = 'ушла в ' + f[:60]; res['left'].append([name, lb, f[:60]])
         out.append([lb or '(без подписи)', st])
-        sh('shell', 'input', 'keyevent', '4'); time.sleep(1.2)
         if not alive() or (PKG not in focus()):
             start()
+        if not tap(rx, 1.5):
+            sh('shell', 'input', 'keyevent', '4'); time.sleep(1.2)
+            if not alive() or (PKG not in focus()):
+                start()
+            tap(rx, 1.5)
     res['tabs'][name] = out
     print('вкладка', name, 'элементов', len(items), 'нажато', len(out))
 
 log = sh('logcat', '-d', '-v', 'time', timeout=60).decode(errors='replace')
 js = [l for l in log.splitlines() if re.search(r'Uncaught|TypeError|ReferenceError|Unhandled', l) and re.search(r'chromium|Console|Tauri', l)]
 res['js_errors'] = js[:40]
+res['adb_errors'] = ADB_ERR
 res['fatal'] = [l for l in log.splitlines() if re.search(r'FATAL EXCEPTION|panicked|SIGSEGV|SIGABRT', l)][:20]
 print('CRAWL ' + json.dumps(res, ensure_ascii=False))
