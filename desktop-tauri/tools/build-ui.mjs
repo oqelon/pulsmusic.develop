@@ -18,7 +18,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(path.join(out, 'dist'), { recursive: true });
 await build({
   entryPoints: [path.join(src, 'src/main.jsx')], bundle: true, minify: true, outfile: path.join(out, 'dist/app.js'), format: 'iife', target: ['chrome120', 'safari15'],   // safari15: Mac (WebKit) — esbuild добавит -webkit- (user-select, backdrop-filter…)
-  jsx: 'automatic', loader: { '.js': 'jsx', '.png': 'dataurl', '.woff': 'dataurl' },
+  jsx: 'automatic', loader: { '.js': 'jsx', '.png': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
   // номер выпуска — из desktop-tauri/RELEASE (его же ставит сборка выпуска): шапка, профиль, экран входа
   define: { 'process.env.NODE_ENV': '"production"', __PULSE_VER__: JSON.stringify(readFileSync(path.join(here, '..', 'RELEASE'), 'utf8').trim()) }, logLevel: 'warning', absWorkingDir: src,
   nodePaths: process.env.ESBUILD_DIR ? [path.join(process.env.ESBUILD_DIR, 'node_modules')] : [],
@@ -26,6 +26,8 @@ await build({
 copyFileSync(path.join(src, 'src/index.html'), path.join(out, 'dist/index.html'));
 // 14.12 голос DJ Пульса: реплики WAV (как записаны, без обработки) — рядом с app.js (dist/dj/), интерфейс берёт их запросом по мере надобности
 if (existsSync(path.join(src, 'src/assets/dj'))) cpSync(path.join(src, 'src/assets/dj'), path.join(out, 'dist/dj'), { recursive: true });
+// 20.12 шрифт Medeo Sans встроен в app.css; лицензия SIL OFL 1.1 едет рядом с ним
+if (existsSync(path.join(src, 'src/assets/medeo-OFL.txt'))) copyFileSync(path.join(src, 'src/assets/medeo-OFL.txt'), path.join(out, 'dist/fonts-OFL.txt'));
 const V = path.join(src, 'src/vendor/three-r128/');
 const vendor = ['three.min.js', 'CopyShader.js', 'LuminosityHighPassShader.js', 'EffectComposer.js', 'ShaderPass.js', 'RenderPass.js', 'UnrealBloomPass.js', 'RoomEnvironment.js', 'RoundedBoxGeometry.js'].map((f) => readFileSync(V + f, 'utf8')).join('\n;\n');
 const own = await transform(readFileSync(path.join(src, 'src/features/achievements/ach3d.js'), 'utf8'), { minify: true, target: ['chrome120', 'safari15'] });
