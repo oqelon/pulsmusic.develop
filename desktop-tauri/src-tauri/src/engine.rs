@@ -1285,6 +1285,8 @@ mod tests {
         let e = Engine { sh: Arc::new(Shared::new()), app: None };
         let id = e.create();
         let it = |u: &str, n: &str| NbItem { url: u.into(), meta: serde_json::json!({ "id": n }) };
+        // настоящие файлы: на несуществующем декодер ставит ошибку и снимает «играет» — это другой случай
+        for k in ["nb-a", "nb-b", "nb-c"] { crate::localfile::register(k, crate::localfile::Src::File(lab("seek-tone.m4a"))); }
         assert!(!e.skip_main(1), "без соседей переключать нечего");
         e.neighbors(id, Some(it("pulsefile://a/nb-a", "a")), Some(it("pulsefile://a/nb-b", "b")), None);
         assert!(e.skip_main(1));
@@ -1293,7 +1295,7 @@ mod tests {
             assert_eq!(n.cur.as_ref().unwrap().meta["id"], "b");
             assert_eq!(n.prev.as_ref().unwrap().meta["id"], "a");
             assert!(n.next.is_none());
-            assert!(v.playing.load(Ordering::Relaxed), "после перехода голос играет");
+            assert!(v.playing.load(Ordering::Relaxed) && v.error.lock().unwrap().is_none(), "после перехода голос играет");
         }
         assert!(!e.skip_main(1), "следующий уже взят — ждём новых соседей от окна");
         assert!(e.skip_main(-1));
