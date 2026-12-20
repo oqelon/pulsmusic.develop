@@ -791,9 +791,9 @@ fn eng() -> Result<&'static engine::Engine, String> { engine::get().ok_or_else(|
 #[tauri::command] fn engine_rate(v: u32, r: f32) -> Result<(), String> { eng()?.rate(v, r); Ok(()) }
 /// 20.12 соседи текущего трека по очереди окна: движок сам переходит к ним по концу трека и по кнопкам шторки
 /// 21.12 и очередь вперёд (ahead: элементы после следующего, ссылки движок берёт сам), токен и качество звука для этого
-#[tauri::command] fn engine_neighbors(v: u32, cur: Option<engine::NbItem>, next: Option<engine::NbItem>, prev: Option<engine::NbItem>, ahead: Option<Vec<engine::NbItem>>, tok: Option<String>, q: Option<String>) -> Result<(), String> {
+#[tauri::command] fn engine_neighbors(v: u32, cur: Option<engine::NbItem>, next: Option<engine::NbItem>, prev: Option<engine::NbItem>, ahead: Option<Vec<engine::NbItem>>, tok: Option<String>, q: Option<String>, st: Option<String>) -> Result<(), String> {
     let auth = tok.map(|t| (t, q.unwrap_or_default()));
-    eng()?.queue(v, cur, next, prev, ahead.unwrap_or_default(), auth); Ok(())
+    eng()?.queue(v, cur, next, prev, ahead.unwrap_or_default(), auth, st.unwrap_or_default()); Ok(())
 }
 #[tauri::command] fn engine_state(v: u32) -> Result<Option<engine::VoiceState>, String> { Ok(eng()?.state(v)) }
 #[tauri::command] fn engine_eq(on: bool, g: Vec<f32>, pre: f32, lim: bool) -> Result<(), String> { eng()?.set_eq(on, g, pre, lim); Ok(()) }
@@ -965,6 +965,10 @@ pub fn run() {
             else { let h = app.handle().clone(); tauri::async_runtime::spawn(async move { let _ = open_ui(h).await; }); }
             engine::start(Some(app.handle().clone()));
             engine::set_resolver(Box::new(|id, tok, q| yaresolve::resolve(id, tok, q)));   // 21.12 очередь движка в фоне
+            engine::set_station(Box::new(|st, after, tok| yaresolve::station(st, after, tok).map(|l| l.into_iter().map(|t| {
+                let meta = serde_json::json!({ "id": t["id"], "title": t["title"], "artist": t["artist"], "album": t["album"]["title"].as_str().unwrap_or(""), "cover": t["cover"].as_str().unwrap_or(""), "track": t });
+                engine::NbItem { url: String::new(), id: meta["id"].as_str().unwrap_or("").to_string(), meta, ..Default::default() }
+            }).collect())));
             // этап 5: перенос данных из Electron-версии — сам при первом запуске (решение владельца)
             let h = app.handle().clone();
             std::thread::Builder::new().name("pulse-migrate".into()).spawn(move || { migrate::auto(&h); lib_start(&h); if RELEASE { migrate::remove_electron(&h); } }).ok();

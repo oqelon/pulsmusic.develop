@@ -71,6 +71,56 @@ pub fn resolve(id: &str, token: &str, q: &str) -> Result<String, String> {
     crate::yastream::add(urls, key, Some(codec))
 }
 
+/// трек Яндекса → тот же вид, что даёт yandex.js track() (окно вставит его в свою очередь как есть)
+pub fn track_json(t: &serde_json::Value) -> Option<serde_json::Value> {
+    use serde_json::json;
+    if t["available"] == json!(false) { return None; }
+    let title = t["title"].as_str()?;
+    if title.is_empty() { return None; }
+    let id = match &t["id"] { serde_json::Value::String(s) => s.clone(), serde_json::Value::Number(n) => n.to_string(), _ => return None };
+    let al = &t["albums"][0];
+    let cov = |u: &serde_json::Value, s: &str| u.as_str().filter(|x| !x.is_empty()).map(|x| format!("https://{}", x.replacen("%%", s, 1))).unwrap_or_default();
+    let cu = if t["coverUri"].is_string() { &t["coverUri"] } else { &al["coverUri"] };
+    let artists: Vec<serde_json::Value> = t["artists"].as_array().map(|a| a.iter().map(|x| json!({ "id": match &x["id"] { serde_json::Value::Number(n) => n.to_string(), v => v.as_str().unwrap_or("").to_string() }, "name": x["name"] })).collect()).unwrap_or_default();
+    let artist = artists.iter().filter_map(|a| a["name"].as_str()).filter(|n| !n.is_empty()).collect::<Vec<_>>().join(", ");
+    let ver = t["version"].as_str().filter(|v| !v.is_empty()).map(|v| format!(" ({v})")).unwrap_or_default();
+    let li = &t["lyricsInfo"];
+    let lyrics = if li.is_object() { json!(if li["hasAvailableSyncLyrics"] == json!(true) { 2 } else if li["hasAvailableTextLyrics"] == json!(true) { 1 } else { 0 }) } else { serde_json::Value::Null };
+    Some(json!({
+        "id": id, "title": format!("{title}{ver}"), "artist": artist, "artists": artists,
+        "album": if al.is_object() { json!({ "id": match &al["id"] { serde_json::Value::Number(n) => n.to_string(), v => v.as_str().unwrap_or("").to_string() }, "title": al["title"], "year": al["year"] }) } else { serde_json::Value::Null },
+        "cover": cov(cu, "400x400"), "coverBig": cov(cu, "1000x1000"),
+        "dur": ((t["durationMs"].as_f64().unwrap_or(0.0)) / 1000.0).round() as i64,
+        "explicit": t["contentWarning"] == json!("explicit"),
+        "genre": al["genre"].as_str().unwrap_or(""),
+        "lyrics": lyrics,
+    }))
+}
+
+/// 21.12 очередь движка в фоне: треки станции Яндекса (user:onyourwave — «Моя волна», track:<id> — похожее на трек)
+/// после трека after. Ссылок на звук здесь нет — движок возьмёт их, когда дойдёт (resolve)
+pub fn station(st: &str, after: &str, token: &str) -> Result<Vec<serde_json::Value>, String> {
+    let token = token.trim();
+    if token.is_empty() { return Err("нет токена".into()); }
+    let ok = st == "user:onyourwave" || (st.starts_with("track:") && st[6..].chars().all(|c| c.is_ascii_digit()) && st.len() > 6);
+    if !ok { return Err("неизвестная станция".into()); }
+    let mut u = reqwest::Url::parse(&format!("https://api.music.yandex.net/rotor/station/{st}/tracks")).map_err(|e| e.to_string())?;
+    { let mut q = u.query_pairs_mut(); q.append_pair("settings2", "true"); if after.chars().all(|c| c.is_ascii_digit()) && !after.is_empty() { q.append_pair("queue", after); } }
+    let auth = format!("OAuth {token}");
+    let body = tauri::async_runtime::block_on(async move {
+        let r = reqwest::Client::new().get(u)
+            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621").header("Accept-Language", "ru")
+            .header("User-Agent", "Yandex-Music-API").header("Authorization", auth)
+            .timeout(std::time::Duration::from_secs(15)).send().await.map_err(|e| e.without_url().to_string())?;
+        let st = r.status().as_u16();
+        let t = r.text().await.map_err(|e| e.without_url().to_string())?;
+        if st != 200 { return Err(format!("Яндекс ответил {st}")); }
+        Ok::<String, String>(t)
+    })?;
+    let d: serde_json::Value = serde_json::from_str(&body).map_err(|_| "ответ не JSON".to_string())?;
+    Ok(d["result"]["sequence"].as_array().map(|a| a.iter().filter_map(|x| track_json(&x["track"])).collect()).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +134,19 @@ mod tests {
         let s = sign(1700000000, "12345", "lossless");
         assert_eq!(s.len(), 43, "base64 от 32 байт без последнего «=»");
         assert!(!s.ends_with('='));
+    }
+    #[test]
+    fn track_like_yandex_js() {
+        let t = serde_json::json!({ "id": 123, "title": "Песня", "version": "Live", "durationMs": 201500, "contentWarning": "explicit",
+            "artists": [{ "id": 5, "name": "А" }, { "id": 6, "name": "Б" }], "albums": [{ "id": 7, "title": "Альбом", "year": 2020, "genre": "rap", "coverUri": "avatars.yandex.net/get-music-content/x/%%" }],
+            "lyricsInfo": { "hasAvailableSyncLyrics": false, "hasAvailableTextLyrics": true } });
+        let j = track_json(&t).unwrap();
+        assert_eq!(j["id"], "123"); assert_eq!(j["title"], "Песня (Live)"); assert_eq!(j["artist"], "А, Б");
+        assert_eq!(j["album"]["id"], "7"); assert_eq!(j["dur"], 202); assert_eq!(j["explicit"], true); assert_eq!(j["lyrics"], 1);
+        assert_eq!(j["cover"], "https://avatars.yandex.net/get-music-content/x/400x400");
+        assert!(track_json(&serde_json::json!({ "id": 1, "title": "x", "available": false })).is_none());
+        assert!(station("user:onyourwave", "", "").is_err());
+        assert!(station("evil/../x", "", "t").is_err());
     }
     #[test]
     fn resolve_needs_token_and_track() {

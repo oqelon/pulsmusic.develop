@@ -149,18 +149,29 @@ pub struct NbItem {
     #[serde(default)] pub id: String,
     #[serde(default)] pub meta: serde_json::Value,
     /// когда получена ссылка (окном или движком): ссылки Яндекса живут недолго — перед концом трека старая обновляется
-    #[serde(skip)] got: Option<Instant>,
+    #[serde(skip)] pub(crate) got: Option<Instant>,
 }
 /// 21.12 соседи + копия очереди окна вперёд (только чтение): очередь одна — в окне. Окно присылает её заново при
 /// каждой смене трека и очереди; движок по ней лишь идёт дальше, пока окно стоит.
 #[derive(Default)]
-struct Nb { cur: Option<NbItem>, next: Option<NbItem>, prev: Option<NbItem>, ahead: Vec<NbItem>, gen: u64, busy: bool, tried: Option<Instant> }
+struct Nb {
+    cur: Option<NbItem>, next: Option<NbItem>, prev: Option<NbItem>, ahead: Vec<NbItem>, gen: u64, busy: bool, tried: Option<Instant>,
+    /// 21.12 чем продолжать, когда копия кончается, а окно стоит: "wave" — «Моя волна», "similar" — похожее на последний трек
+    st: String, filling: bool, fill_at: Option<Instant>, pend: bool,
+    /// меняется, только когда окно присылает очередь заново (пополнение станцией к старой копии не применяется)
+    wgen: u64,
+    /// что уже звучало (номера треков) — станция не повторит их
+    seen: VecDeque<String>,
+}
 
 /// 21.12 ссылка на звук трека Яндекса силами программы: (id трека, токен, качество) → адрес pulseya://
 static RESOLVE: OnceLock<Box<dyn Fn(&str, &str, &str) -> Result<String, String> + Send + Sync>> = OnceLock::new();
 pub fn set_resolver(f: Box<dyn Fn(&str, &str, &str) -> Result<String, String> + Send + Sync>) { let _ = RESOLVE.set(f); }
 /// токен и качество звука — их присылает окно вместе с очередью (в журнал не пишутся)
 static AUTH: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+/// 21.12 треки станции Яндекса силами программы: (станция, после какого трека, токен) → элементы очереди без ссылок
+static WAVE: OnceLock<Box<dyn Fn(&str, &str, &str) -> Result<Vec<NbItem>, String> + Send + Sync>> = OnceLock::new();
+pub fn set_station(f: Box<dyn Fn(&str, &str, &str) -> Result<Vec<NbItem>, String> + Send + Sync>) { let _ = WAVE.set(f); }
 fn resolve_item(id: &str) -> Result<String, String> {
     let (tok, q) = AUTH.lock().map(|a| a.clone()).unwrap_or_default();
     match RESOLVE.get() { Some(f) => f(id, &tok, &q), None => Err("нет способа получить звук".into()) }
@@ -352,14 +363,18 @@ impl Engine {
     pub fn pause(&self, id: u32) { if let Some(v) = self.voice(id) { v.playing.store(false, Ordering::Relaxed); } }
     /// 20.12 окно присылает соседей текущего трека (после запуска трека и при любой смене очереди, повтора, перемешивания)
     pub fn neighbors(&self, id: u32, cur: Option<NbItem>, next: Option<NbItem>, prev: Option<NbItem>) {
-        self.queue(id, cur, next, prev, Vec::new(), None);
+        self.queue(id, cur, next, prev, Vec::new(), None, String::new());
     }
     /// 21.12 соседи и очередь вперёд (элементы после следующего; ссылки у них обычно пустые — движок возьмёт сам)
-    pub fn queue(&self, id: u32, cur: Option<NbItem>, next: Option<NbItem>, prev: Option<NbItem>, ahead: Vec<NbItem>, auth: Option<(String, String)>) {
+    pub fn queue(&self, id: u32, cur: Option<NbItem>, next: Option<NbItem>, prev: Option<NbItem>, ahead: Vec<NbItem>, auth: Option<(String, String)>, st: String) {
         if let Some(a) = auth { if let Ok(mut g) = AUTH.lock() { *g = a; } }
         let stamp = |x: Option<NbItem>| x.map(|mut i| { if !i.url.is_empty() { i.got = Some(Instant::now()); } i });
         if let Some(v) = self.voice(id) {
-            if let Ok(mut n) = v.nb.lock() { let gen = n.gen + 1; *n = Nb { cur: stamp(cur), next: stamp(next), prev: stamp(prev), ahead: ahead.into_iter().take(200).collect(), gen, busy: false, tried: None }; }
+            if let Ok(mut n) = v.nb.lock() {
+                let gen = n.gen + 1; let wgen = n.wgen + 1; let seen = std::mem::take(&mut n.seen);
+                let st = if st == "wave" || st == "similar" { st } else { String::new() };
+                *n = Nb { cur: stamp(cur), next: stamp(next), prev: stamp(prev), ahead: ahead.into_iter().take(300).collect(), gen, busy: false, tried: None, st, filling: false, fill_at: None, pend: false, wgen, seen };
+            }
             self.sh.main.store(id, Ordering::Relaxed);
         }
     }
@@ -376,6 +391,7 @@ impl Engine {
             // следующий — это сосед, а за ним — очередь вперёд (копия очереди окна)
             let take = if dir > 0 { n.next.take().or_else(|| if n.ahead.is_empty() { None } else { Some(n.ahead.remove(0)) }) } else { n.prev.take() };
             let Some(item) = take else { return false };
+            if !item.id.is_empty() { n.seen.push_back(item.id.clone()); while n.seen.len() > 300 { n.seen.pop_front(); } }
             let old = n.cur.replace(item.clone());
             if dir > 0 { n.prev = old; n.next = if n.ahead.is_empty() { None } else { Some(n.ahead.remove(0)) }; }
             else { if let Some(nx) = n.next.take() { n.ahead.insert(0, nx); } n.next = old; n.prev = None; }
@@ -412,6 +428,55 @@ impl Engine {
         let msg = serde_json::json!({ "dir": dir, "by": by, "url": item.url, "meta": item.meta }).to_string();
         if let Some(a) = &self.app { let _ = a.emit("pulse-engine", Ev { v: v.id, k: "advanced", t: 0.0, d: f64::NAN, e: Some(msg.clone()) }); }
         if let Some(f) = NOTIFY.get() { f(msg); }
+    }
+    /// 21.12 копия очереди кончается, а окно стоит — продолжение берётся у Яндекса: «Моя волна» (st = wave, запас ≥ 3)
+    /// или похожее на последний трек (st = similar, когда копия пуста — альбом/плейлист кончился). then_advance — трек
+    /// уже кончился: после пополнения сразу перейти дальше
+    fn fill(&self, v: &Arc<Voice>, then_advance: bool) -> bool {
+        let (station, after, gen) = {
+            let Ok(mut n) = v.nb.lock() else { return false };
+            if n.st.is_empty() { return false; }
+            // пополнение уже идёт, а трек кончился — перейти дальше, как только оно придёт
+            if n.filling { if then_advance { n.pend = true; return true; } return false; }
+            let left = n.next.is_some() as usize + n.ahead.len();
+            let need = if n.st == "wave" { left < 3 } else { left == 0 };
+            if !need && !then_advance { return false; }
+            if !then_advance && n.fill_at.map(|t| t.elapsed() < Duration::from_secs(20)).unwrap_or(false) { return false; }
+            let last = n.ahead.last().or(n.next.as_ref()).or(n.cur.as_ref()).map(|x| x.id.clone()).unwrap_or_default();
+            let station = if n.st == "wave" { "user:onyourwave".to_string() } else if last.is_empty() { return false } else { format!("track:{last}") };
+            n.filling = true; n.fill_at = Some(Instant::now());
+            (station, last, n.wgen)
+        };
+        let v2 = v.clone();
+        std::thread::Builder::new().name("pulse-station".into()).spawn(move || {
+            let (tok, _) = AUTH.lock().map(|a| a.clone()).unwrap_or_default();
+            let got = match WAVE.get() { Some(f) => f(&station, &after, &tok), None => Err("нет станции".into()) };
+            let Some(e) = get() else { return };
+            let added = {
+                let Ok(mut n) = v2.nb.lock() else { return };
+                n.filling = false; let pend = std::mem::take(&mut n.pend);
+                let stale = n.wgen != gen;   // окно успело прислать очередь заново — его очередь главнее
+                let k = match got {
+                    Ok(_) if stale => 0,
+                    Ok(list) => {
+                        let mut known: std::collections::HashSet<String> = n.seen.iter().cloned().collect();
+                        for x in [&n.cur, &n.next, &n.prev].into_iter().flatten() { known.insert(x.id.clone()); }
+                        for x in &n.ahead { known.insert(x.id.clone()); }
+                        let mut k = 0;
+                        for it in list { if it.id.is_empty() || known.contains(&it.id) { continue; } known.insert(it.id.clone()); if n.next.is_none() { n.next = Some(it); } else { n.ahead.push(it); } k += 1; }
+                        k
+                    }
+                    Err(m) => { e.sh.note(format!("очередь движка: продолжение ({station}) не получено ({m})")); 0 }
+                };
+                (k, pend)
+            };
+            let (added, pend) = added;
+            if added > 0 { e.sh.note(format!("очередь движка: +{added} ({station}), окно в фоне")); }
+            if (then_advance || pend) && !e.advance(&v2, 1, "auto") {
+                if let Some(a) = &e.app { let _ = a.emit("pulse-engine", Ev { v: v2.id, k: "ended", t: 0.0, d: f64::NAN, e: None }); }
+            }
+        }).ok();
+        true
     }
     /// 21.12 перед концом трека ссылка следующего должна быть свежей: нет её или ей больше 2 минут — берём заново
     /// (окно делает то же за 40 с до конца, но в свёрнутом приложении может не успеть)
@@ -1336,7 +1401,7 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
             if v.loaded.load(Ordering::Relaxed) && !v.ev_loaded.swap(true, Ordering::Relaxed) { send("loaded", None); }
             if let Some((k, m)) = v.error.lock().ok().and_then(|e| e.clone()) { if !v.ev_err.swap(true, Ordering::Relaxed) { send("error", Some(format!("{k}|{m}"))); } }
             if v.ended.load(Ordering::Relaxed) && !v.ev_ended.swap(true, Ordering::Relaxed) {
-                let adv = match get() { Some(e) => e.advance(&v, 1, "auto"), None => false };
+                let adv = match get() { Some(e) => e.advance(&v, 1, "auto") || e.fill(&v, true), None => false };
                 if !adv { send("ended", None); }
             }
             let st = v.starved.load(Ordering::Relaxed);
@@ -1344,6 +1409,8 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
             if v.playing.load(Ordering::Relaxed) && now.saturating_sub(v.ev_t.load(Ordering::Relaxed)) >= 250 { v.ev_t.store(now, Ordering::Relaxed); send("time", None); }
             // 21.12 за ~45 с до конца — свежая ссылка следующего трека (своими силами, если окно стоит)
             if v.playing.load(Ordering::Relaxed) && d.is_finite() && d - t < 45.0 && d > 1.0 { if let Some(e) = get() { e.refresh_next(&v); } }
+            // 21.12 копия очереди на исходе — продолжение станцией (если окно так попросило)
+            if v.playing.load(Ordering::Relaxed) { if let Some(e) = get() { e.fill(&v, false); } }
         }
     }
 }
@@ -1395,7 +1462,7 @@ mod tests {
         let it = |u: &str, n: &str| NbItem { url: u.into(), id: String::new(), meta: serde_json::json!({ "id": n }), ..Default::default() };
         for k in ["qa-a", "qa-b", "qa-c"] { crate::localfile::register(k, crate::localfile::Src::File(lab("seek-tone.m4a"))); }
         let d = NbItem { url: String::new(), id: "123".into(), meta: serde_json::json!({ "id": "d" }), ..Default::default() };
-        e.queue(id, Some(it("pulsefile://a/qa-a", "a")), Some(it("pulsefile://a/qa-b", "b")), None, vec![it("pulsefile://a/qa-c", "c"), d], None);
+        e.queue(id, Some(it("pulsefile://a/qa-a", "a")), Some(it("pulsefile://a/qa-b", "b")), None, vec![it("pulsefile://a/qa-c", "c"), d], None, String::new());
         let ids = |e: &Engine| { let v = e.voice(id).unwrap(); let n = v.nb.lock().unwrap();
             (n.cur.as_ref().map(|x| x.meta["id"].as_str().unwrap_or("").to_string()), n.next.as_ref().map(|x| x.meta["id"].as_str().unwrap_or("").to_string()), n.ahead.len()) };
         assert!(e.skip_main(1));
