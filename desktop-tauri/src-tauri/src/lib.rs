@@ -354,6 +354,9 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
     // Windows: своя шапка, как в Electron (titleBarStyle hidden + кнопки поверх) — рамку убираем, кнопки рисует мост
     #[cfg(target_os = "windows")]
     let b = b.decorations(false).shadow(true);
+    // только сборка для проверки в CI (cargo feature qa-cdp, в выпуск не входит): порт отладки для автоматического обхода
+    #[cfg(all(target_os = "windows", feature = "qa-cdp"))]
+    let b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --remote-debugging-port=9222");
     let win = b.build().map_err(|e| e.to_string())?;
     if max { let _ = win.maximize(); }
     // 0.63 сразу нужный масштаб, чтобы первый кадр не мигал обычным (мост дальше следит за размером окна сам; если масштаб

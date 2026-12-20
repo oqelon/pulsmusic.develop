@@ -1,0 +1,92 @@
+# Проверка НАСТОЯЩИХ программ для Windows и Mac (выпуск из релиза v<версия>) — запускается отправкой ветки qa-<версия>.
+# Windows: установка, запуск с портом отладки WebView2, обход интерфейса без входа в Яндекс (tools/qa-cdp-crawl.mjs).
+# Mac: распаковка, запуск, снимок экрана, дерево доступности окна (кнопки, которые видит система) и нажатия через
+# System Events, если раннер это разрешает. Итоги — в журнале запуска (строки QA / MAC / SHOT).
+name: Проверка программ (QA)
+on:
+  push:
+    branches: ['qa-*']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri -> target
+          key: qa-win
+      - name: Сборка для проверки (выпускной вариант + порт отладки, feature qa-cdp)
+        shell: bash
+        working-directory: desktop-tauri
+        env:
+          CI: 'true'
+          PULSE_RELEASE: '1'
+        run: |
+          bash prepare-ui.sh 0.38.0
+          VER=$(tr -d ' \r\n' < RELEASE)
+          rm -f ui/lab.html
+          VER=$VER node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('src-tauri/tauri.release.conf.json','utf8'));c.version=process.env.VER;fs.writeFileSync('rel.conf.json',JSON.stringify(c,null,2));fs.writeFileSync('app-meta/package.json',JSON.stringify({name:'pulse',productName:'Пульс',version:process.env.VER,engine:'tauri',build:0},null,2)+'\n')"
+          npx --yes @tauri-apps/cli@2 build --target x86_64-pc-windows-msvc --no-bundle --ci --config rel.conf.json --features qa-cdp
+          ls src-tauri/target/x86_64-pc-windows-msvc/release/*.exe
+          echo "PULSE_EXE=$(cygpath -w "$PWD/src-tauri/target/x86_64-pc-windows-msvc/release/pulse-tauri.exe")" >> $GITHUB_ENV
+      - name: Обход интерфейса
+        shell: pwsh
+        run: |
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          $p = Start-Process $env:PULSE_EXE -PassThru
+          Start-Sleep 15
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\qa" | Out-Null
+          Copy-Item desktop-tauri/tools/qa-cdp-crawl.mjs "$env:RUNNER_TEMP\qa\"
+          Push-Location "$env:RUNNER_TEMP\qa"
+          npm init -y | Out-Null
+          npm i playwright-core@1.49.1 --silent
+          Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | Select-Object -First 3 -ExpandProperty CommandLine | ForEach-Object { Write-Host ("WV2: " + $_.Substring(0, [Math]::Min(400, $_.Length))) }
+          netstat -ano | Select-String ':9222' | ForEach-Object { Write-Host "порт: $_" }
+          node qa-cdp-crawl.mjs 40
+          Pop-Location
+          Write-Host "процесс жив: $(-not $p.HasExited)"
+          Get-Process | Where-Object { $_.Path -eq $env:PULSE_EXE } | Select-Object Id, WorkingSet64 | Format-Table | Out-String | Write-Host
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Запуск выпуска
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#qa-}"
+          cd "$RUNNER_TEMP"
+          gh release download "v$v" -p Pulse-Mac-Apple-M.zip -R "$GITHUB_REPOSITORY"
+          ditto -x -k Pulse-Mac-Apple-M.zip app && APP="$(ls -d app/*.app | head -1)" && echo "программа: $APP"
+          xattr -cr "$APP"
+          open "$APP"; sleep 30
+          echo "MAC процесс: $(pgrep -fl "$APP" | head -3)"
+          screencapture -x s1.png || true
+          # дерево доступности: сколько кнопок видит система в окне программы (WebKit отдаёт кнопки страницы как AXButton)
+          NAME="$(basename "$APP" .app)"
+          osascript -e "tell application \"System Events\" to tell (first process whose frontmost is true) to return name" 2>&1 | sed 's/^/MAC впереди: /'
+          perl -e 'alarm 120; exec @ARGV' osascript -e "tell application \"System Events\" to tell process \"$NAME\" to return (count of (every button of entire contents of window 1)) as text" 2>&1 | sed 's/^/MAC кнопок в окне: /' || echo "MAC дерево доступности: нет доступа или время вышло"
+          perl -e 'alarm 120; exec @ARGV' osascript -e "tell application \"System Events\" to tell process \"$NAME\" to click (first button of entire contents of window 1 whose description contains \"без входа\")" 2>&1 | sed 's/^/MAC «Продолжить без входа»: /' || true
+          sleep 5; screencapture -x s2.png || true
+          echo "MAC процесс после: $(pgrep -fl "$APP" | head -1)"
+          log show --last 3m --predicate 'process CONTAINS "Pulse" OR process CONTAINS "Пульс"' --style compact 2>/dev/null | grep -iE "error|fault|crash" | head -30 | sed 's/^/MAC журнал: /' || true
+          python3 - <<'PY'
+          import base64, subprocess, os
+          for f in ('s1.png', 's2.png'):
+              if os.path.exists(f):
+                  subprocess.run(['sips', '-Z', '900', '-s', 'format', 'jpeg', f, '--out', f + '.jpg'], capture_output=True)
+                  e = base64.b64encode(open(f + '.jpg', 'rb').read()).decode()
+                  for i in range(0, len(e), 4000):
+                      print('SHOT', f, e[i:i + 4000])
+          PY

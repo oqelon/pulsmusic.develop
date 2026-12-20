@@ -57,3 +57,7 @@ cpal = { version = "0.15", features = ["oboe-shared-stdcxx"] }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_SystemInformation", "Win32_System_Power"] }
 
+[features]
+# только для проверки в CI (.github/workflows/qa-desktop.yml): на Windows окно открывает порт отладки WebView2 9222,
+# чтобы автоматический обход нажимал кнопки настоящей программы. В выпускные сборки не входит.
+qa-cdp = []
