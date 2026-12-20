@@ -128,9 +128,12 @@
   P.version = function () { return Promise.resolve({ version: (window.__PULSE_WEB_VER__ || '') + ' (веб)', web: true }); };
   P.openExternal = function (u) {
     u = String(u || ''); if (!/^https:\/\//i.test(u)) return Promise.resolve(false);
-    var w = null; try { w = window.open(u, '_blank', 'noopener'); } catch (e) {}
-    if (!w) { try { location.href = u; } catch (e) { return Promise.resolve(false); } }
-    return Promise.resolve(true);
+    // QA 20.12: с флагом 'noopener' window.open по стандарту всегда возвращает null — и запасной путь уводил саму вкладку
+    // «Пульса» на внешний сайт (вкладка открывалась, а приложение пропадало). Теперь: новая вкладка без связи с нашей,
+    // а если браузер её не дал — ссылка с target=_blank; саму страницу «Пульса» не трогаем никогда.
+    var w = null; try { w = window.open(u, '_blank'); } catch (e) {}
+    if (w) { try { w.opener = null; } catch (e) {} return Promise.resolve(true); }
+    try { var a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; document.body.appendChild(a); a.click(); a.remove(); return Promise.resolve(true); } catch (e) { return Promise.resolve(false); }
   };
   P.yaFmt = function () { return Promise.resolve(null); };
   // «Во весь экран» нет: на iPhone страница и так на весь экран (с экрана «Домой»), а кнопка ничего бы не делала

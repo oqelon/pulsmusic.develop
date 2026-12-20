@@ -73,11 +73,22 @@ def focus():
 def start():
     sh('shell', 'am', 'force-stop', PKG)
     sh('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
-    time.sleep(12)
-    tap(r'Продолжить без входа', 4)
-    for _ in range(6):                       # первый запуск: шаги настройки — пропускаем
-        if not (tap(r'^Пропустить|Пропустить$', 1.5) or tap(r'^Дальше|Готово|Начать слушать', 1.5)):
+    for _ in range(20):                      # интерфейс в WebView появляется не сразу: ждём вход или нижнее меню
+        time.sleep(2)
+        ls = [label(nd) for nd in nodes()]
+        if any(re.search(r'Продолжить без входа', l) for l in ls):
+            tap(r'Продолжить без входа', 4); break
+        if any(re.search(r'^Главная$', l) for l in ls):
             break
+    tap(r'^Настроить позже$', 2)             # первый запуск: шаги настройки — позже
+    for _ in range(6):
+        if not tap(r'^(Пропустить|Дальше|Готово|Начать слушать)$', 1.5):
+            break
+
+
+def crash_log():
+    lg = sh('logcat', '-d', '-v', 'time', '-t', '400', timeout=60).decode(errors='replace')
+    return [l[:300] for l in lg.splitlines() if re.search(r'ru\.pulse|ActivityManager.*(died|Killing|crash)|AndroidRuntime|FATAL|libc |DEBUG  |lowmemory|lmkd|chromium.*(Uncaught|crash|Renderer)|backtrace|#\d\d pc', l)][-40:]
 
 
 SCR = sh('shell', 'wm', 'size').decode()
@@ -86,6 +97,7 @@ TABS = [('Главная', r'^Главная$'), ('Стопка', r'^Стопк�
 DANGER = re.compile(r'Выйти|Удалить аккаунт|Сбросить|Стереть|Удалить все|Забыть')
 res = {'tabs': {}, 'crashes': [], 'anr': [], 'left': [], 'taps': 0}
 sh('logcat', '-c')
+sh('logcat', '-G', '8M')
 start()
 for name, rx in TABS:
     if not tap(rx, 3):
@@ -110,6 +122,8 @@ for name, rx in TABS:
         f = focus(); st = 'ok'
         if not alive():
             st = 'ПРОГРАММА ЗАКРЫЛАСЬ'; res['crashes'].append([name, lb])
+            if len(res.setdefault('crash_logs', [])) < 3:
+                res['crash_logs'].append({'tap': name + ' / ' + lb, 'log': crash_log()})
         elif re.search(r'Application Not Responding|isn.t responding|не отвечает', f):
             st = 'НЕ ОТВЕЧАЕТ'; res['anr'].append([name, lb]); sh('shell', 'input', 'keyevent', '66')
         elif PKG not in f and f:
