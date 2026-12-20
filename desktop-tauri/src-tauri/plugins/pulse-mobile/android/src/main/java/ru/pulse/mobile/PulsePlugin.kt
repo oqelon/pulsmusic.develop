@@ -38,6 +38,8 @@ class MediaArgs {
     var repeat: Int = 0          // 0 — выкл, 1 — очередь, 2 — один трек
     var liked: Boolean = false
     var id: String = ""
+    // 20.12 есть ли что играть дальше: без этого кнопка «Дальше» в шторке не показывается
+    var hasNext: Boolean = true
 }
 
 @InvokeArg
@@ -139,6 +141,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         }
         instance = this
         web = webView
+        PulseNative.load()
         webView.settings.textZoom = 100
         // музыка в фоне: очередь треков ведёт интерфейс (JS) — пусть его процесс не считается «фоновым и неважным»,
         // когда экран выключен или открыто другое приложение (иначе Android может приостановить или выгрузить его)

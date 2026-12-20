@@ -53,6 +53,8 @@ tauri-plugin-pulse-mobile = { path = "plugins/pulse-mobile" }
 # звук на Android: cpal → Oboe (C++); стандартная библиотека C++ — общая libc++_shared.so, она кладётся в APK
 # (сборка Android: .github/workflows/tauri-android.yml). Без неё программа падает при запуске (__cxa_pure_virtual)
 cpal = { version = "0.15", features = ["oboe-shared-stdcxx"] }
+# 20.12 служба воспроизведения (Kotlin) ↔ движок напрямую: кнопки шторки и смена трека — без окна (src/native.rs)
+jni = "0.21"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_SystemInformation", "Win32_System_Power"] }

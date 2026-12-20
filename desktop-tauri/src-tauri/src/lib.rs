@@ -15,6 +15,8 @@ mod apewv;
 mod cd;
 mod dsd;
 mod engine;
+#[cfg(target_os = "android")]
+mod native;
 mod extras;
 mod flacw;
 mod lab;
@@ -786,6 +788,8 @@ fn eng() -> Result<&'static engine::Engine, String> { engine::get().ok_or_else(|
 #[tauri::command] fn engine_seek(v: u32, t: f64) -> Result<(), String> { eng()?.seek(v, t); Ok(()) }
 #[tauri::command] fn engine_volume(v: u32, x: f32) -> Result<(), String> { eng()?.volume(v, x); Ok(()) }
 #[tauri::command] fn engine_rate(v: u32, r: f32) -> Result<(), String> { eng()?.rate(v, r); Ok(()) }
+/// 20.12 соседи текущего трека по очереди окна: движок сам переходит к ним по концу трека и по кнопкам шторки
+#[tauri::command] fn engine_neighbors(v: u32, cur: Option<engine::NbItem>, next: Option<engine::NbItem>, prev: Option<engine::NbItem>) -> Result<(), String> { eng()?.neighbors(v, cur, next, prev); Ok(()) }
 #[tauri::command] fn engine_state(v: u32) -> Result<Option<engine::VoiceState>, String> { Ok(eng()?.state(v)) }
 #[tauri::command] fn engine_eq(on: bool, g: Vec<f32>, pre: f32, lim: bool) -> Result<(), String> { eng()?.set_eq(on, g, pre, lim); Ok(()) }
 // 0.44 сигнал для визуализаторов (~30 раз в секунду) — сырыми байтами (f32, little-endian), а не JSON-массивом из 2048
@@ -989,7 +993,7 @@ pub fn run() {
                 responder.respond(r);
             });
         })
-        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
+        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
         .build(tauri::generate_context!())
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {

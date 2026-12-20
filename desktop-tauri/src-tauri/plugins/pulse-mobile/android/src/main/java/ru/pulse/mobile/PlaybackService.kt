@@ -80,6 +80,24 @@ class PlaybackService : MediaBrowserServiceCompat() {
             catch (e: Throwable) { android.util.Log.w("PulsePlayback", "служба не запущена: $e") }
         }
 
+        /** 20.12 движок сменил трек сам (конец трека или кнопка шторки) — шторка показывает новый трек сразу,
+         *  не дожидаясь окна. Окно потом пришлёт те же сведения ещё раз (с «в любимом», перемешиванием и т.д.) */
+        fun advanced(json: String) {
+            val o = try { org.json.JSONObject(json) } catch (_: Throwable) { return }
+            val m = o.optJSONObject("meta") ?: return
+            val p = last ?: MediaArgs()
+            val a = MediaArgs().apply {
+                title = m.optString("title"); artist = m.optString("artist"); album = m.optString("album")
+                cover = m.optString("cover"); duration = m.optDouble("dur", 0.0).let { if (it.isNaN()) 0.0 else it }
+                id = m.optString("id"); liked = m.optBoolean("liked", false)
+                playing = true; position = 0.0
+                shuffle = p.shuffle; repeat = p.repeat; hasNext = p.hasNext
+            }
+            last = a
+            val s = inst
+            if (s != null && s.started) s.main.post { if (inst === s) s.refresh(a) }
+        }
+
         fun stop(ctx: Context) {
             last = null
             val s = inst
@@ -142,6 +160,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     override fun onCreate() {
         super.onCreate()
+        PulseNative.load()
         running = true
         inst = this
         val nm = getSystemService(NotificationManager::class.java)
@@ -156,8 +175,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 override fun onPlay() { act("play") }
                 override fun onPause() { act("pause") }
                 override fun onStop() { act("pause") }
-                override fun onSkipToNext() { act("nexttrack") }
-                override fun onSkipToPrevious() { act("previoustrack") }
+                // 20.12 «Дальше / Назад» выполняет движок (соседей ему присылает окно); соседа нет — решает окно
+                override fun onSkipToNext() { if (!PulseNative.skipTo(1)) act("nexttrack") else android.util.Log.i("PulsePlayback", "кнопка: дальше (движок)") }
+                override fun onSkipToPrevious() { if (!PulseNative.skipTo(-1)) act("previoustrack") else android.util.Log.i("PulsePlayback", "кнопка: назад (движок)") }
                 override fun onSeekTo(pos: Long) { act("seekto", pos / 1000.0) }
                 // свои кнопки: «перемешать» и «в любимое» (шторка Android 13+, экран блокировки, оболочки)
                 override fun onCustomAction(action: String?, extras: android.os.Bundle?) {
@@ -193,9 +213,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         started = true
         if (intent?.getStringExtra("k") == KEY) when (intent?.action) {
-            "act:prev" -> act("previoustrack")
+            "act:prev" -> if (!PulseNative.skipTo(-1)) act("previoustrack")
             "act:toggle" -> act(if (last?.playing == true) "pause" else "play")
-            "act:next" -> act("nexttrack")
+            "act:next" -> if (!PulseNative.skipTo(1)) act("nexttrack")
             "act:shuffle" -> act("shuffle")
             "act:like" -> act("like")
         }
@@ -246,11 +266,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
         md.putLong(VIVO_LOOP, if (a.shuffle) 3L else if (a.repeat == 2) 2L else 1L)
         // 12.12 метаданные с обложкой (картинки по ~1 МБ) уходят системе только когда трек или обложка сменились —
         // раньше уходили при каждой паузе, перемотке и смене состояния
-        val mk = a.title + "\u0001" + a.artist + "\u0001" + a.album + "\u0001" + a.duration + "\u0001" + (cover?.generationId ?: 0) + "\u0001" + a.liked + a.shuffle + a.repeat + a.id
+        val mk = a.hasNext.toString() + a.title + "\u0001" + a.artist + "\u0001" + a.album + "\u0001" + a.duration + "\u0001" + (cover?.generationId ?: 0) + "\u0001" + a.liked + a.shuffle + a.repeat + a.id
         if (mk != metaKey) { metaKey = mk; session.setMetadata(md.build()) }
         session.setPlaybackState(PlaybackStateCompat.Builder()
+            // 20.12 «Дальше» — только когда есть что играть дальше (иначе кнопка в шторке ничего не делала)
             .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO or
+                (if (a.hasNext) PlaybackStateCompat.ACTION_SKIP_TO_NEXT else 0L) or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO or
                 PlaybackStateCompat.ACTION_STOP)
             .setState(if (a.playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, (a.position * 1000).toLong(), if (a.playing) 1f else 0f)
             // Android 13+ и оболочки рисуют эти две кнопки рядом с «назад / играть / дальше» — значками «Пульса»

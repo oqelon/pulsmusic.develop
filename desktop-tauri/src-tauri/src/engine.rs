@@ -134,7 +134,21 @@ pub struct Voice {
     ev_starved: AtomicBool,
     ev_err: AtomicBool,
     ev_t: AtomicU64,
+    /// 20.12 соседи по очереди (их присылает окно): следующий и предыдущий трек — адрес звука и сведения для шторки.
+    /// Конец трека и кнопки «Дальше / Назад» из шторки движок выполняет сам, без окна (оно в фоне может стоять);
+    /// окно получает событие «advanced» и сверяет свою очередь. Очередь при этом одна — в окне.
+    nb: Mutex<Nb>,
 }
+
+/// элемент очереди глазами движка: адрес звука + сведения о треке (как их прислало окно)
+#[derive(Clone, serde::Deserialize, Serialize)]
+pub struct NbItem { pub url: String, #[serde(default)] pub meta: serde_json::Value }
+#[derive(Default)]
+struct Nb { cur: Option<NbItem>, next: Option<NbItem>, prev: Option<NbItem> }
+
+/// кому ещё сказать о смене трека движком (Android: служба воспроизведения — шторка обновляется без окна)
+static NOTIFY: OnceLock<Box<dyn Fn(String) + Send + Sync>> = OnceLock::new();
+pub fn set_notify(f: Box<dyn Fn(String) + Send + Sync>) { let _ = NOTIFY.set(f); }
 
 impl Voice {
     fn new(id: u32, tx: Sender<Cmd>, out_rate: u32) -> Voice {
@@ -163,6 +177,7 @@ impl Voice {
             ev_starved: AtomicBool::new(false),
             ev_err: AtomicBool::new(false),
             ev_t: AtomicU64::new(0),
+            nb: Mutex::new(Nb::default()),
         }
     }
     pub fn position(&self, out_rate: u32) -> f64 {
@@ -205,6 +220,8 @@ pub struct Shared {
     /// поток вывода сообщил об ошибке (устройство пропало, его заняли) — пересобрать
     out_broken: AtomicBool,
     next_id: AtomicU32,
+    /// голос, которому окно последним прислало соседей (основной плеер; голоса плавного перехода соседей не получают)
+    main: AtomicU32,
     out_tx: Mutex<Option<Sender<String>>>,
     /// убранные голоса держим ещё 2 с, чтобы память кольца освобождалась не в потоке вывода
     grave: Mutex<Vec<(Instant, Arc<Voice>)>>,
@@ -224,6 +241,7 @@ impl Shared {
             dev_err: Mutex::new(String::new()),
             out_broken: AtomicBool::new(false),
             next_id: AtomicU32::new(1),
+            main: AtomicU32::new(0),
             out_tx: Mutex::new(None),
             grave: Mutex::new(Vec::new()),
             log: Mutex::new(VecDeque::new()),
@@ -289,6 +307,10 @@ impl Engine {
         self.sh.voices_ver.fetch_add(1, Ordering::Relaxed);
     }
     pub fn open(&self, id: u32, url: String, start: f64) {
+        if let Some(v) = self.voice(id) { if let Ok(mut n) = v.nb.lock() { *n = Nb::default(); } }
+        self.open_inner(id, url, start);
+    }
+    fn open_inner(&self, id: u32, url: String, start: f64) {
         if let Some(v) = self.voice(id) {
             v.playing.store(false, Ordering::Relaxed);
             v.loaded.store(false, Ordering::Relaxed);
@@ -308,6 +330,41 @@ impl Engine {
         }
     }
     pub fn pause(&self, id: u32) { if let Some(v) = self.voice(id) { v.playing.store(false, Ordering::Relaxed); } }
+    /// 20.12 окно присылает соседей текущего трека (после запуска трека и при любой смене очереди, повтора, перемешивания)
+    pub fn neighbors(&self, id: u32, cur: Option<NbItem>, next: Option<NbItem>, prev: Option<NbItem>) {
+        if let Some(v) = self.voice(id) {
+            if let Ok(mut n) = v.nb.lock() { *n = Nb { cur, next, prev }; }
+            self.sh.main.store(id, Ordering::Relaxed);
+        }
+    }
+    /// Переход по очереди силами движка: dir = 1 — следующий, −1 — предыдущий. by: auto (трек кончился) | next | prev
+    /// (кнопка). Соседа нет — false: решает окно, как раньше. «Назад» дальше 3 с от начала — трек сначала.
+    fn advance(&self, v: &Arc<Voice>, dir: i32, by: &'static str) -> bool {
+        let rate = self.sh.out_rate.load(Ordering::Relaxed);
+        if dir < 0 && v.loaded.load(Ordering::Relaxed) && v.position(rate) > 3.0 {
+            voice_seek(v, 0.0); v.playing.store(true, Ordering::Relaxed);
+            return true;
+        }
+        let item = {
+            let Ok(mut n) = v.nb.lock() else { return false };
+            let take = if dir > 0 { n.next.take() } else { n.prev.take() };
+            let Some(item) = take else { return false };
+            let old = n.cur.replace(item.clone());
+            if dir > 0 { n.prev = old; n.next = None; } else { n.next = old; n.prev = None; }
+            item
+        };
+        self.open_inner(v.id, item.url.clone(), 0.0);
+        v.playing.store(true, Ordering::Relaxed);
+        let msg = serde_json::json!({ "dir": dir, "by": by, "url": item.url, "meta": item.meta }).to_string();
+        if let Some(a) = &self.app { let _ = a.emit("pulse-engine", Ev { v: v.id, k: "advanced", t: 0.0, d: f64::NAN, e: Some(msg.clone()) }); }
+        if let Some(f) = NOTIFY.get() { f(msg); }
+        true
+    }
+    /// кнопка «Дальше / Назад» снаружи (шторка, экран блокировки, наушники, часы) — для основного голоса
+    pub fn skip_main(&self, dir: i32) -> bool {
+        let id = self.sh.main.load(Ordering::Relaxed);
+        match self.voice(id) { Some(v) => self.advance(&v, if dir < 0 { -1 } else { 1 }, if dir < 0 { "prev" } else { "next" }), None => false }
+    }
     /// Перемотка: старый звук выбрасывается сразу (вывод больше его не возьмёт), декодер встаёт на новое место.
     pub fn seek(&self, id: u32, t: f64) { if let Some(v) = self.voice(id) { voice_seek(&v, t); } }
     pub fn volume(&self, id: u32, x: f32) { if let Some(v) = self.voice(id) { f32_set(&v.vol, x.clamp(0.0, 1.0)); } }
@@ -1204,7 +1261,10 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
             let send = |k: &'static str, e: Option<String>| { let _ = app.emit("pulse-engine", Ev { v: v.id, k, t, d, e }); };
             if v.loaded.load(Ordering::Relaxed) && !v.ev_loaded.swap(true, Ordering::Relaxed) { send("loaded", None); }
             if let Some((k, m)) = v.error.lock().ok().and_then(|e| e.clone()) { if !v.ev_err.swap(true, Ordering::Relaxed) { send("error", Some(format!("{k}|{m}"))); } }
-            if v.ended.load(Ordering::Relaxed) && !v.ev_ended.swap(true, Ordering::Relaxed) { send("ended", None); }
+            if v.ended.load(Ordering::Relaxed) && !v.ev_ended.swap(true, Ordering::Relaxed) {
+                let adv = match get() { Some(e) => e.advance(&v, 1, "auto"), None => false };
+                if !adv { send("ended", None); }
+            }
             let st = v.starved.load(Ordering::Relaxed);
             if st != v.ev_starved.swap(st, Ordering::Relaxed) { send(if st { "waiting" } else { "playing" }, None); }
             if v.playing.load(Ordering::Relaxed) && now.saturating_sub(v.ev_t.load(Ordering::Relaxed)) >= 250 { v.ev_t.store(now, Ordering::Relaxed); send("time", None); }
@@ -1217,6 +1277,36 @@ mod tests {
     use super::*;
 
     fn lab(n: &str) -> std::path::PathBuf { format!("{}/../lab-media/{}", env!("CARGO_MANIFEST_DIR"), n).into() }
+
+    // 20.12 соседи: «Дальше» берёт следующего, прежний становится предыдущим; «Назад» в начале трека — обратно;
+    // без соседа — false (решает окно); окно открыло трек само — соседи забыты
+    #[test]
+    fn neighbors_advance_and_back() {
+        let e = Engine { sh: Arc::new(Shared::new()), app: None };
+        let id = e.create();
+        let it = |u: &str, n: &str| NbItem { url: u.into(), meta: serde_json::json!({ "id": n }) };
+        assert!(!e.skip_main(1), "без соседей переключать нечего");
+        e.neighbors(id, Some(it("pulsefile://a/nb-a", "a")), Some(it("pulsefile://a/nb-b", "b")), None);
+        assert!(e.skip_main(1));
+        {
+            let v = e.voice(id).unwrap(); let n = v.nb.lock().unwrap();
+            assert_eq!(n.cur.as_ref().unwrap().meta["id"], "b");
+            assert_eq!(n.prev.as_ref().unwrap().meta["id"], "a");
+            assert!(n.next.is_none());
+            assert!(v.playing.load(Ordering::Relaxed), "после перехода голос играет");
+        }
+        assert!(!e.skip_main(1), "следующий уже взят — ждём новых соседей от окна");
+        assert!(e.skip_main(-1));
+        {
+            let v = e.voice(id).unwrap(); let n = v.nb.lock().unwrap();
+            assert_eq!(n.cur.as_ref().unwrap().meta["id"], "a");
+            assert_eq!(n.next.as_ref().unwrap().meta["id"], "b");
+            assert!(n.prev.is_none());
+        }
+        e.open(id, "pulsefile://a/nb-c".into(), 0.0);
+        { let v = e.voice(id).unwrap(); let n = v.nb.lock().unwrap(); assert!(n.cur.is_none() && n.next.is_none() && n.prev.is_none()); }
+        e.drop_voice(id);
+    }
 
     // декодер без устройства вывода: открываем, перематываем, проверяем, что после перемотки звучит НОВОЕ место
     #[test]
