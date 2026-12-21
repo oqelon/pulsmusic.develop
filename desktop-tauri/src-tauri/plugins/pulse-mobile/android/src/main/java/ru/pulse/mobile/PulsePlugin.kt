@@ -307,6 +307,15 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
                 o.put("exitAt", x.timestamp)
                 o.put("pss", x.pss)
             }
+            // 21.12 диагностика: последние записи о закрытых процессах — какой именно процесс (основной или изолированный
+            // рендерер WebView), его номер, важность на момент закрытия и код причины
+            val imp = { n: Int -> n.toString() + when {
+                n <= 100 -> " (на экране)"; n <= 125 -> " (служба на переднем плане)"; n <= 200 -> " (видимый)"; n <= 230 -> " (заметный)"
+                n <= 300 -> " (служба)"; n <= 400 -> " (в кэше)"; else -> "" } }
+            o.put("exits", am.getHistoricalProcessExitReasons(activity.packageName, 0, 4).joinToString(" || ") { x ->
+                "процесс " + x.processName + " · pid " + x.pid + " · важность " + imp(x.importance) + " · причина " + x.reason +
+                " · статус " + x.status + " · " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(x.timestamp)) +
+                (if (x.description.isNullOrEmpty()) "" else " · " + x.description!!.take(80)) })
         } catch (_: Throwable) {}
         invoke.resolve(o)
     }

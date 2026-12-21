@@ -258,6 +258,8 @@ pub struct Shared {
     grave: Mutex<Vec<(Instant, Arc<Voice>)>>,
     /// журнал сбоев для отчёта
     log: Mutex<VecDeque<String>>,
+    /// 21.12 диагностика переходов: (номер, время UNIX мс, текст) — окно забирает её в «Журнал звука» (engine_diag)
+    dlog: Mutex<(u64, VecDeque<(u64, u64, String)>)>,
 }
 impl Shared {
     fn new() -> Shared {
@@ -276,7 +278,13 @@ impl Shared {
             out_tx: Mutex::new(None),
             grave: Mutex::new(Vec::new()),
             log: Mutex::new(VecDeque::new()),
+            dlog: Mutex::new((0, VecDeque::new())),
         }
+    }
+    /// запись диагностики переходов (без ссылок и токенов)
+    fn dnote(&self, m: String) {
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        if let Ok(mut g) = self.dlog.lock() { g.0 += 1; let n = g.0; g.1.push_back((n, ms, m)); while g.1.len() > 120 { g.1.pop_front(); } }
     }
     fn note(&self, m: String) {
         eprintln!("[engine] {m}");
@@ -338,7 +346,11 @@ impl Engine {
         self.sh.voices_ver.fetch_add(1, Ordering::Relaxed);
     }
     pub fn open(&self, id: u32, url: String, start: f64) {
-        if let Some(v) = self.voice(id) { if let Ok(mut n) = v.nb.lock() { *n = Nb::default(); } }
+        if let Some(v) = self.voice(id) {
+            let was = Self::nb_snap(&v);
+            if let Ok(mut n) = v.nb.lock() { *n = Nb::default(); }
+            self.sh.dnote(format!("открыт новый звук, соседи стёрты (были: {was})"));
+        }
         self.open_inner(id, url, start);
     }
     fn open_inner(&self, id: u32, url: String, start: f64) {
@@ -376,7 +388,8 @@ impl Engine {
                 *n = Nb { cur: stamp(cur), next: stamp(next), prev: stamp(prev), ahead: ahead.into_iter().take(300).collect(), gen, busy: false, tried: None, st, filling: false, fill_at: None, pend: false, wgen, seen };
             }
             self.sh.main.store(id, Ordering::Relaxed);
-        }
+            self.sh.dnote(format!("очередь получена: {}", Self::nb_snap(&v)));
+        } else { self.sh.dnote(format!("очередь получена, но голоса {id} нет")); }
     }
     /// Переход по очереди силами движка: dir = 1 — следующий, −1 — предыдущий. by: auto (трек кончился) | next | prev
     /// (кнопка). Соседа нет — false: решает окно, как раньше. «Назад» дальше 3 с от начала — трек сначала.
@@ -390,7 +403,7 @@ impl Engine {
             let Ok(mut n) = v.nb.lock() else { return false };
             // следующий — это сосед, а за ним — очередь вперёд (копия очереди окна)
             let take = if dir > 0 { n.next.take().or_else(|| if n.ahead.is_empty() { None } else { Some(n.ahead.remove(0)) }) } else { n.prev.take() };
-            let Some(item) = take else { return false };
+            let Some(item) = take else { drop(n); self.sh.dnote(format!("перейти нельзя ({by}, dir {dir}): нет ни соседа, ни копии очереди · {}", Self::nb_snap(v))); return false };
             if !item.id.is_empty() { n.seen.push_back(item.id.clone()); while n.seen.len() > 300 { n.seen.pop_front(); } }
             let old = n.cur.replace(item.clone());
             if dir > 0 { n.prev = old; n.next = if n.ahead.is_empty() { None } else { Some(n.ahead.remove(0)) }; }
@@ -400,17 +413,21 @@ impl Engine {
         };
         // ссылки нет (элемент из очереди вперёд) — берём её сами, в отдельном потоке, затем запускаем
         if item.url.is_empty() {
-            if item.id.is_empty() { return false; }
+            if item.id.is_empty() { self.sh.dnote(format!("перейти нельзя ({by}): у элемента нет ни ссылки, ни номера трека")); return false; }
+            self.sh.dnote(format!("переход ({by}) к {}: ссылки нет, получаю сам", item.id));
             let (v2, id) = (v.clone(), item.id.clone());
             v.playing.store(false, Ordering::Relaxed);
             std::thread::Builder::new().name("pulse-resolve".into()).spawn(move || {
                 let Some(e) = get() else { return };
+                let t0 = Instant::now();
                 match resolve_item(&id) {
                     Ok(url) => {
+                        e.sh.dnote(format!("ссылка на трек {id} получена за {} мс", t0.elapsed().as_millis()));
                         let fresh = v2.nb.lock().map(|mut n| { if n.gen != gen { return false; } if let Some(c) = n.cur.as_mut() { c.url = url.clone(); c.got = Some(Instant::now()); } true }).unwrap_or(false);
-                        if fresh { let mut it = item; it.url = url; e.start_item(&v2, it, dir, by); }
+                        if fresh { let mut it = item; it.url = url; e.start_item(&v2, it, dir, by); } else { e.sh.dnote(format!("ссылка на трек {id} пришла, но очередь уже другая — переход отменён")); }
                     }
                     Err(m) => {
+                        e.sh.dnote(format!("ОШИБКА ссылки на трек {id} за {} мс: {}", t0.elapsed().as_millis(), m.chars().take(120).collect::<String>()));
                         e.sh.note(format!("очередь движка: звук трека {id} не получен ({m})"));
                         if let Some(a) = &e.app { let _ = a.emit("pulse-engine", Ev { v: v2.id, k: "ended", t: 0.0, d: f64::NAN, e: None }); }
                     }
@@ -423,6 +440,7 @@ impl Engine {
     }
     /// открыть элемент очереди и сообщить окну и службе Android («advanced»)
     fn start_item(&self, v: &Arc<Voice>, item: NbItem, dir: i32, by: &'static str) {
+        self.sh.dnote(format!("движок переходит ({by}) к {}", if item.id.is_empty() { "файлу" } else { item.id.as_str() }));
         self.open_inner(v.id, item.url.clone(), 0.0);
         v.playing.store(true, Ordering::Relaxed);
         let msg = serde_json::json!({ "dir": dir, "by": by, "url": item.url, "meta": item.meta }).to_string();
@@ -466,13 +484,15 @@ impl Engine {
                         for it in list { if it.id.is_empty() || known.contains(&it.id) { continue; } known.insert(it.id.clone()); if n.next.is_none() { n.next = Some(it); } else { n.ahead.push(it); } k += 1; }
                         k
                     }
-                    Err(m) => { e.sh.note(format!("очередь движка: продолжение ({station}) не получено ({m})")); 0 }
+                    Err(m) => { e.sh.dnote(format!("ОШИБКА продолжения станцией {station}: {}", m.chars().take(120).collect::<String>())); e.sh.note(format!("очередь движка: продолжение ({station}) не получено ({m})")); 0 }
                 };
                 (k, pend)
             };
             let (added, pend) = added;
+            e.sh.dnote(format!("продолжение станцией {station}: добавлено {added} · после пополнения перейти: {}", then_advance || pend));
             if added > 0 { e.sh.note(format!("очередь движка: +{added} ({station}), окно в фоне")); }
             if (then_advance || pend) && !e.advance(&v2, 1, "auto") {
+                e.sh.dnote("после пополнения перейти не вышло — окну отправлено «ended»".into());
                 if let Some(a) = &e.app { let _ = a.emit("pulse-engine", Ev { v: v2.id, k: "ended", t: 0.0, d: f64::NAN, e: None }); }
             }
         }).ok();
@@ -491,7 +511,9 @@ impl Engine {
         };
         let v2 = v.clone();
         std::thread::Builder::new().name("pulse-resolve".into()).spawn(move || {
+            let t0 = Instant::now();
             let r = resolve_item(&id);
+            if let Some(e) = get() { match &r { Ok(_) => e.sh.dnote(format!("свежая ссылка следующего {id} за {} мс", t0.elapsed().as_millis())), Err(m) => e.sh.dnote(format!("ОШИБКА свежей ссылки следующего {id} за {} мс: {}", t0.elapsed().as_millis(), m.chars().take(120).collect::<String>())) } }
             if let Ok(mut n) = v2.nb.lock() {
                 if n.gen != gen { return; }
                 n.busy = false;
@@ -555,6 +577,20 @@ impl Engine {
     pub fn device_want(&self) -> String { self.sh.device.lock().map(|d| d.clone()).unwrap_or_default() }
     pub fn device_err(&self) -> String { self.sh.dev_err.lock().map(|d| d.clone()).unwrap_or_default() }
     /// Сбои звука с запуска — для отчёта «Лаборатории».
+    /// снимок соседей голоса для диагностики: что реально лежит в движке (номера, есть ли ссылка, возраст ссылки)
+    fn nb_snap(v: &Voice) -> String {
+        let Ok(n) = v.nb.lock() else { return "соседи: замок занят".into() };
+        let f = |x: &Option<NbItem>| match x {
+            None => "нет".to_string(),
+            Some(i) => format!("{}{}{}", if i.id.is_empty() { "файл" } else { i.id.as_str() }, if i.url.is_empty() { " без ссылки" } else { "" }, i.got.map(|g| format!(" ссылке {} с", g.elapsed().as_secs())).unwrap_or_default()),
+        };
+        format!("голос {} · сейчас {} · следующий {} · предыдущий {} · дальше {} · станция '{}' · пополняется {} · поколение {}/{} · уже играли {}", v.id, f(&n.cur), f(&n.next), f(&n.prev), n.ahead.len(), n.st, n.filling, n.gen, n.wgen, n.seen.len())
+    }
+    /// диагностика переходов: записи новее номера since (окно забирает их в журнал звука)
+    pub fn diag(&self, since: u64) -> serde_json::Value {
+        let g = self.sh.dlog.lock().map(|g| (g.0, g.1.iter().filter(|x| x.0 > since).cloned().collect::<Vec<_>>())).unwrap_or((0, Vec::new()));
+        serde_json::json!({ "seq": g.0, "lines": g.1.iter().map(|x| serde_json::json!([x.0, x.1, x.2])).collect::<Vec<_>>() })
+    }
     pub fn stats(&self) -> serde_json::Value {
         let g = |a: &AtomicU64| a.load(Relaxed);
         let rate = self.out_rate().max(1) as u64;
@@ -1401,8 +1437,15 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
             if v.loaded.load(Ordering::Relaxed) && !v.ev_loaded.swap(true, Ordering::Relaxed) { send("loaded", None); }
             if let Some((k, m)) = v.error.lock().ok().and_then(|e| e.clone()) { if !v.ev_err.swap(true, Ordering::Relaxed) { send("error", Some(format!("{k}|{m}"))); } }
             if v.ended.load(Ordering::Relaxed) && !v.ev_ended.swap(true, Ordering::Relaxed) {
-                let adv = match get() { Some(e) => e.advance(&v, 1, "auto") || e.fill(&v, true), None => false };
-                if !adv { send("ended", None); }
+                let adv = match get() {
+                    Some(e) => {
+                        e.sh.dnote(format!("трек кончился (t={:.1} из {:.1}) · {}", t, d, Engine::nb_snap(&v)));
+                        let a = e.advance(&v, 1, "auto");
+                        if a { true } else { let f = e.fill(&v, true); e.sh.dnote(format!("advance=false · пополнение станцией: {}", if f { "запущено, переход после него" } else { "не запущено (станции нет или уже идёт без перехода)" })); f }
+                    }
+                    None => { sh.dnote("трек кончился, но движок ещё не готов (get() пуст)".into()); false }
+                };
+                if !adv { sh.dnote("окну отправлено «ended»: переход силами движка не вышел".into()); send("ended", None); }
             }
             let st = v.starved.load(Ordering::Relaxed);
             if st != v.ev_starved.swap(st, Ordering::Relaxed) { send(if st { "waiting" } else { "playing" }, None); }

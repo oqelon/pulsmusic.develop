@@ -591,6 +591,7 @@
         if (r.exit && r.exitAt && r.exitAt > seen) {
           try { localStorage.setItem('pulse.exitSeen', String(r.exitAt)); } catch (x) {}
           if (seen) out.push('Android: ' + r.exit + ' · ' + new Date(r.exitAt).toLocaleString('ru-RU') + (r.pss ? ' · память ' + Math.round(r.pss / 1024) + ' МБ' : ''));
+          if (seen && r.exits) out.push('Android, последние закрытия: ' + r.exits);
         }
       }, function () {});
     }).then(function () { return out; });
