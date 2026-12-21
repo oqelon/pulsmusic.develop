@@ -1,0 +1,10 @@
+{
+  "version": "0.72.5",
+  "engine": "tauri",
+  "x64": {
+    "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.72.5/Pulse-Windows-Setup.exe",
+    "sha256": "c681085fafd9c0d89760ba714c03da2d6793fa6f68ee79ed60449417a4f1ea6b",
+    "size": 16073378,
+    "sig": "ibgwGlkq2bCrQgrzr2e/4+HPIVrHn4nmwkl9FUFgnCnQiOxeL4p0/qKJJYs7AxysL6Q0PfM+hoQbQHLoKiMDBg=="
+  }
+}
