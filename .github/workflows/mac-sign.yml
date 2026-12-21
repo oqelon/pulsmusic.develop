@@ -24,7 +24,7 @@ jobs:
             VER=$(basename "$(dirname "$f")"); Z="updates/$VER/pulse-app-$VER.zip"
             gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || { echo "нет релиза v$VER — пропускаю"; continue; }
             rm -rf /tmp/us /tmp/rel && mkdir -p /tmp/us /tmp/rel && unzip -o -q "$Z" updsign.js -d /tmp/us
-            gh release download "v$VER" -R "$GITHUB_REPOSITORY" -p mac.json -D /tmp/rel
+            gh release download "v$VER" -R "$GITHUB_REPOSITORY" -p mac.json -D /tmp/rel 2>/dev/null || { echo "в релизе v$VER нет mac.json — пропускаю"; continue; }
             node -e '
               const T = require("/tmp/us/updsign.js"), m = require(process.argv[1]), r = require("/tmp/rel/mac.json"), v = process.argv[2];
               if (m.version !== v) { console.error("mac.json другой версии"); process.exit(1); }

@@ -6,7 +6,7 @@ name: Tauri — подписи в релиз
 on:
   push:
     branches: [main]
-    paths: ['updates/*/win.json', 'updates/*/mac.json']
+    paths: ['updates/*/win.json', 'updates/*/mac.json', 'updates/*/android.json']
   workflow_dispatch:
 permissions:
   contents: write
@@ -46,9 +46,15 @@ jobs:
               chk("PULSE-MAC-V1", "arm64", m.arm64, "Pulse-Mac-Apple-M.zip");
               chk("PULSE-MAC-V1", "x64", m.x64, "Pulse-Mac-Intel.zip");
               chk("PULSE-WIN-V1", "x64", w.x64, "Pulse-Windows-Setup.exe");
+              // 21.12 Android: android.json рядом с APK — без него телефон не находит обновление и просит «скачать установщик»
+              // не сошлось (старый формат, APK ещё не выложены) — android.json не прикладываем, остальное — как обычно
+              try { fs.rmSync("/tmp/apk_ok", { force: true }); if (fs.existsSync(d + "/android.json")) { const an = require(d + "/android.json"); if (an.version !== v) throw new Error("другая версия");
+                chk("PULSE-APK-V1", "arm64", an.arm64, "Pulse-Android-arm64.apk"); if (an.x64) chk("PULSE-APK-V1", "x64", an.x64, "Pulse-Android-x64.apk"); fs.writeFileSync("/tmp/apk_ok", "1"); } }
+              catch (e) { console.log(v + ": android.json не прикладываю — " + e.message); }
               console.log(v + ": подписи и сборки сходятся");
             ' "$PWD/$D" "$VER"
             F="$D/mac.json $D/win.json"
+            [ -f /tmp/apk_ok ] && F="$F $D/android.json"
             [ -f "$D/latest.json" ] && F="$F $D/latest.json"
             [ -f "$D/pulse-app-$VER.zip" ] && F="$F $D/pulse-app-$VER.zip"
             gh release upload "v$VER" $F -R "$GITHUB_REPOSITORY" --clobber
