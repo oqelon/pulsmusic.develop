@@ -1,16 +1,15 @@
 {
-  "version": "0.72.5",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.72.5/pulse-app-0.72.5.zip",
-  "sha256": "dd5170001920ddca90f1107eb74be311f2115a027f9a6d212e1cd16dce0dc661",
+  "version": "0.72.6",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.72.6/pulse-app-0.72.6.zip",
+  "sha256": "a47e8d100b6c5cd87d7d3f8bb65fdc45d87596ce2d8754913a7c6e1347f1fe3a",
   "size": 1155195,
   "minElectron": "33.2.1",
   "date": "2026-12-21",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Большой плеер плавнее: переход между обложкой и текстом без мерцания и рывков в начале и в конце, текст появляется сразу",
-    "Кнопка «Текст» больше не серая, если текст на самом деле есть"
+    "Живой текст без свечения: текущая строка и слова теперь чёткие, без ореола — везде, где показывается живой текст"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "O0vOP75aS+HxXFgA9DdZmpXaRwTcT7vAkY0iWOHFwxCjvbTvh395kQXS/jH/EdR15FZq/CCK7g7bJLosroI3DQ=="
+  "sig": "ZS0p0Fp2FpxeHf8kAYSyyi7054jruyBf9A1MicxPl6nevaj/gTu9UVOtyWzpS12vnv/7s8+DqNfT2jEm4UTzDg=="
 }
