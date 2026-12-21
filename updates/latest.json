@@ -1,19 +1,15 @@
 {
-  "version": "0.71.0",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.71.0/pulse-app-0.71.0.zip",
-  "sha256": "cd8f31622c22883c7ccee8a7e5e24003adf643767e2376bc35668c89b6de3bf0",
-  "size": 1155195,
+  "version": "0.71.4",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.71.4/pulse-app-0.71.4.zip",
+  "sha256": "f7a477da2b9988fe861fceda3585ebc79f02185bdf3e90cad703588c1ff310a6",
+  "size": 1155194,
   "minElectron": "33.2.1",
   "date": "2026-12-21",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Android: следующий трек в свёрнутом приложении снова включается сам — найдена настоящая причина: звуковой движок не получал очередь от окна, теперь он сам переходит к следующему треку, в том числе и по кнопкам в шторке",
-    "Главная: сверху капсулы разделов — DJ, Чарты, Новинки, Миксы, Жанры, Исполнители, Неделя, Друзья",
-    "Профиль: фон за аватаркой (цвет или своя картинка), «о себе», день рождения, ровная галочка подтверждения и точка «в сети»; карточка друга выглядит так же",
-    "Сообщения: компактные вкладки и поиск, строки с крупной аватаркой",
-    "Большой плеер: под кнопками лента — текст трека с подсветкой строки и перемоткой нажатием, «Ещё у исполнителя»"
+    "Телефон, главная: аватарка и капсулы разделов стоят выше, у самого верха экрана, и при прокрутке под ними больше не просвечивает содержимое"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "giojyQNCYytwI0SWqXwWnOXSE4GN7GUl4DNMjzFyK3AKft6PIC+YFd4obJbELj4OtFQ1h5DYJHYM2Q1cg8J0Ag=="
+  "sig": "DNSNX5jvIofHSsSvMcXulBR0Jp5nm0CJhkLy4GcciB+1u1r/DvTCUbVcVZafOrIjbd6uIBZOIfAC39zVlBBRBQ=="
 }

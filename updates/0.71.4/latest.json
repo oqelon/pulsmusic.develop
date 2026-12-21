@@ -1,0 +1,15 @@
+{
+  "version": "0.71.4",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.71.4/pulse-app-0.71.4.zip",
+  "sha256": "f7a477da2b9988fe861fceda3585ebc79f02185bdf3e90cad703588c1ff310a6",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-12-21",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Телефон, главная: аватарка и капсулы разделов стоят выше, у самого верха экрана, и при прокрутке под ними больше не просвечивает содержимое"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "DNSNX5jvIofHSsSvMcXulBR0Jp5nm0CJhkLy4GcciB+1u1r/DvTCUbVcVZafOrIjbd6uIBZOIfAC39zVlBBRBQ=="
+}
