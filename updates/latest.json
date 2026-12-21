@@ -1,15 +1,16 @@
 {
-  "version": "0.71.4",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.71.4/pulse-app-0.71.4.zip",
-  "sha256": "f7a477da2b9988fe861fceda3585ebc79f02185bdf3e90cad703588c1ff310a6",
-  "size": 1155194,
+  "version": "0.71.5",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.71.5/pulse-app-0.71.5.zip",
+  "sha256": "04a32e0c0aa8f3506bfa399859c5895b85373a81d153bbf6223a05d7a71ac43a",
+  "size": 1155195,
   "minElectron": "33.2.1",
   "date": "2026-12-21",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Телефон, главная: аватарка и капсулы разделов стоят выше, у самого верха экрана, и при прокрутке под ними больше не просвечивает содержимое"
+    "Большой плеер: текст в ленте под кнопками — как в самом плеере: те же строки, подсветка по словам и плавная прокрутка, в своём окошке постоянной высоты — ничего ниже больше не дёргается, размытые строки без обрезанного края",
+    "Компьютер, профиль (свой и друга): все блоки — одной колонкой по центру"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "DNSNX5jvIofHSsSvMcXulBR0Jp5nm0CJhkLy4GcciB+1u1r/DvTCUbVcVZafOrIjbd6uIBZOIfAC39zVlBBRBQ=="
+  "sig": "XJKha6p0BJN0Io5KIjGGAA7d3PNzT6QFwrEGlwjQgvmYjX4oItshl+sI931VH/vpIaiiEppDxEDBmm9jPpc4Ag=="
 }
