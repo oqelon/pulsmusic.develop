@@ -1,4 +1,4 @@
-window.__PULSE_WEB_VER__ = "0.70.0";
+window.__PULSE_WEB_VER__ = "0.71.0";
 // Маленькая замена того, что yandex.js брал из Node.js, — чтобы тот же самый файл работал в окне Tauri без изменений:
 //  • crypto: createHash('md5') (подпись ссылки на MP3) и createHmac('sha256', ключ) (подпись get-file-info и текста);
 //    обе — синхронные, как в Node, на чистом JavaScript (в браузерном WebCrypto нет MD5 и нет синхронных вызовов);
