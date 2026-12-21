@@ -1,0 +1,17 @@
+{
+  "version": "0.72.0",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.72.0/pulse-app-0.72.0.zip",
+  "sha256": "afbc708c5a25a92098a5dd456a5aaffe732ca17f42ec1b88e4d4cc0362236f6b",
+  "size": 1155195,
+  "minElectron": "33.2.1",
+  "date": "2026-12-21",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Играет на другом устройстве: остров показывает, где и что сейчас играет — на телефоне, компьютере или Mac, с именем устройства; «Слушать здесь» продолжает тот же трек с того же места, а на другом устройстве ставится пауза",
+    "Включили музыку на одном устройстве — на остальных она встаёт на паузу",
+    "Телефон: большой плеер закрывается свайпом вниз откуда угодно — и быстрым, и медленным; свайп по полосе трека больше не перематывает"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "RRoNPWEFvUmYx25+Jf7tw68vgndK1q78WjKwdTYFwWXfuy9+nmfPoB3bB/QWhWJ0KCMAbepNjqPscPW1SQoiCA=="
+}
