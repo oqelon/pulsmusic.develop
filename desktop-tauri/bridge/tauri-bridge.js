@@ -580,6 +580,11 @@
 
   // 12.12 прошлый вылет: паника Rust (last_crash), вылет Kotlin и причина закрытия от Android 11+ (плагин, команда crash).
   // Интерфейс кладёт это в «журнал звука». Каждая запись отдаётся один раз
+  // 21.12 «играет на другом устройстве»: имя этого устройства от системы и платформа
+  P.devPlat = ANDROID ? 'android' : MAC ? 'mac' : /Windows/.test(navigator.userAgent || '') ? 'win' : 'linux';
+  P.deviceName = function () {
+    return (ANDROID ? invoke('plugin:pulse-mobile|state').then(function (s) { return (s && s.devName) || ''; }) : invoke('device_name')).then(function (n) { return String(n || ''); }, function () { return ''; });
+  };
   P.lastCrash = function () {
     var out = [];
     return invoke('last_crash').then(function (t) { if (t) out.push('Rust: ' + t); }, function () {}).then(function () {

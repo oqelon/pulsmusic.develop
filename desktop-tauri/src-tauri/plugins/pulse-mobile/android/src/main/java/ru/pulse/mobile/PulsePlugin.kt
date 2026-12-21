@@ -327,6 +327,11 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         val o = JSObject()
         o.put("top", ins[0]); o.put("right", ins[1]); o.put("bottom", ins[2]); o.put("left", ins[3]); o.put("kb", ins[4])
         o.put("sdk", Build.VERSION.SDK_INT)
+        // 21.12 имя телефона для «играет на другом устройстве»: как в настройках («Об устройстве»), иначе производитель и модель
+        val dn = (try { android.provider.Settings.Global.getString(activity.contentResolver, "device_name") } catch (_: Throwable) { null })?.trim()?.takeIf { it.isNotEmpty() }
+            ?: (Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + Build.MODEL)
+        o.put("devName", dn)
+        try { Vault.update(activity) { it.put("devName", dn) } } catch (_: Throwable) {}
         o.put("hz", lastHz)
         o.put("night", (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         invoke.resolve(o)

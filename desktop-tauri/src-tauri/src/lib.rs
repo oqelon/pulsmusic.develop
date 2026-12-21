@@ -795,6 +795,18 @@ fn eng() -> Result<&'static engine::Engine, String> { engine::get().ok_or_else(|
     let auth = tok.map(|t| (t, q.unwrap_or_default()));
     eng()?.queue(v, cur, next, prev, ahead.unwrap_or_default(), auth, st.unwrap_or_default()); Ok(())
 }
+/// 21.12 имя этого компьютера для «играет на другом устройстве»: Windows — имя компьютера (как в «Параметры → Система»),
+/// macOS — «Имя компьютера» из «Общего доступа» (например «MacBook Pro — Иван»), Linux — имя узла
+#[tauri::command] fn device_name() -> String {
+    #[cfg(target_os = "macos")] {
+        if let Ok(o) = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output() {
+            let n = String::from_utf8_lossy(&o.stdout).trim().to_string(); if !n.is_empty() { return n; }
+        }
+    }
+    #[cfg(target_os = "windows")] { if let Ok(n) = std::env::var("COMPUTERNAME") { if !n.trim().is_empty() { return n.trim().to_string(); } } }
+    #[cfg(target_os = "linux")] { if let Ok(n) = std::fs::read_to_string("/etc/hostname") { if !n.trim().is_empty() { return n.trim().to_string(); } } }
+    String::new()
+}
 #[tauri::command] fn engine_diag(since: u64) -> Result<serde_json::Value, String> { Ok(eng()?.diag(since)) }
 #[tauri::command] fn engine_state(v: u32) -> Result<Option<engine::VoiceState>, String> { Ok(eng()?.state(v)) }
 #[tauri::command] fn engine_eq(on: bool, g: Vec<f32>, pre: f32, lim: bool) -> Result<(), String> { eng()?.set_eq(on, g, pre, lim); Ok(()) }
@@ -1004,7 +1016,7 @@ pub fn run() {
                 responder.respond(r);
             });
         })
-        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
+        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
         .build(tauri::generate_context!())
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {

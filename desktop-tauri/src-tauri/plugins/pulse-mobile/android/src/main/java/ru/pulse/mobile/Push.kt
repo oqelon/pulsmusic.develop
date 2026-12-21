@@ -63,6 +63,8 @@ object Push {
 
     /** событие от сервера (Firebase или окно программы) → уведомление */
     fun handle(ctx: Context, d: Map<String, String>) {
+        // 21.12 «Слушать здесь» на другом устройстве: пауза на этом телефоне (окно в фоне может стоять — команда приходит сюда)
+        if (d["t"] == "cmd") { if (d["a"] == "pause" && d["dev"].orEmpty().isNotEmpty() && d["dev"] == Vault.get(ctx).optString("devId")) PlaybackService.remotePause(); return }
         if (!Vault.ready(ctx)) return
         when (d["t"]) {
             "msg" -> {

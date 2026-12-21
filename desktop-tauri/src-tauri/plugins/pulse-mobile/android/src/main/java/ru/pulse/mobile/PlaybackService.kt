@@ -72,6 +72,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
          *  из фона). Не работает — запускаем; это бывает, когда человек сам нажал «Играть», т.е. «Пульс» на экране. */
         fun update(ctx: Context, a: MediaArgs) {
             last = a
+            beatSet(ctx, a)
             val s = inst
             // служба уже запущена — обновляем напрямую; только подключена (к ней привязался плеер оболочки, а музыка
             // ещё не шла) — запускаем: startForeground можно звать лишь у запущенной службы
@@ -94,9 +95,35 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 shuffle = p.shuffle; repeat = p.repeat; hasNext = p.hasNext
             }
             last = a
+            beatCtx?.let { beat(it, a) }   // 21.12 новый трек — другим устройствам сразу, без окна
             val s = inst
             if (s != null && s.started) s.main.post { if (inst === s) s.refresh(a) }
         }
+
+        // ---------- 21.12 «играет на другом устройстве» ----------
+        // Пока музыка играет, служба раз в минуту подтверждает серверу «Пульса», что этот телефон играет (аренда 150 с):
+        // окно в свёрнутом приложении может стоять, а без подтверждения другие устройства через 2,5 мин сочтут его остановленным.
+        // На паузе и без музыки — ни одного запроса. Первое «играет» и паузу при открытом окне присылает само окно.
+        private val beatH = android.os.Handler(android.os.Looper.getMainLooper())
+        @Volatile private var beatCtx: Context? = null
+        @Volatile private var beatOn = false
+        private val beatR = object : Runnable { override fun run() { val c = beatCtx; val a = last; if (c != null && a != null && a.playing) { beat(c, a); beatH.postDelayed(this, 60_000L) } } }
+        private fun beatSet(ctx: Context, a: MediaArgs) {
+            beatCtx = ctx.applicationContext
+            val was = beatOn; beatOn = a.playing
+            if (a.playing && !was) { beatH.removeCallbacks(beatR); beatH.postDelayed(beatR, 60_000L) }
+            if (!a.playing && was) { beatH.removeCallbacks(beatR); beat(ctx, a) }
+        }
+        private fun beat(ctx: Context, a: MediaArgs) {
+            val c = ctx.applicationContext; val v = Vault.get(c); val dev = v.optString("devId")
+            if (dev.isEmpty() || v.optString("session").isEmpty()) return
+            val body = org.json.JSONObject().put("dev", dev).put("name", v.optString("devName")).put("plat", "android")
+                .put("st", if (a.playing) "play" else "pause").put("pos", a.position)
+                .put("tr", org.json.JSONObject().put("id", a.id).put("title", a.title).put("artist", a.artist).put("cover", a.cover).put("dur", a.duration))
+            Thread { try { Chat.call(c, "pb", body, 10000) } catch (e: Throwable) { android.util.Log.i("PulsePlayback", "подтверждение «играет» не ушло: $e") } }.start()
+        }
+        /** «Слушать здесь» на другом устройстве: пауза здесь (как кнопка «Пауза» в шторке) */
+        fun remotePause() { if (last?.playing == true) PulsePlugin.instance?.sendMedia("pause") }
 
         fun stop(ctx: Context) {
             last = null
