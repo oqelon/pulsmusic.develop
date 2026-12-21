@@ -1,0 +1,24 @@
+# Разовая выкладка файлов в релиз (подписанные APK, файлы обновления): подпись делается вне GitHub (ключа здесь нет), а загрузить файл в релиз
+# из рабочей среды разработчика нельзя — поэтому файлы приходят временной веткой apk-upload-<версия>, этот запуск кладёт
+# их в релиз v<версия>, после чего ветка удаляется.
+name: Файлы в релиз
+on:
+  push:
+    branches: ['apk-upload-*']
+permissions:
+  contents: write
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Загрузка
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${GITHUB_REF_NAME#apk-upload-}"
+          ls -la up
+          sha256sum up/*
+          gh release upload "v$VER" up/* -R "$GITHUB_REPOSITORY" --clobber
+          # 21.12 версии на Electron больше нет: выпуск с подписанными APK — «последний» на GitHub (тестовые android-test-* сюда не попадают)
+          gh release edit "v$VER" -R "$GITHUB_REPOSITORY" --latest
