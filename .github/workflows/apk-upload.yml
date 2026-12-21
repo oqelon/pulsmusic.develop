@@ -20,3 +20,5 @@ jobs:
           ls -la up
           sha256sum up/*
           gh release upload "v$VER" up/* -R "$GITHUB_REPOSITORY" --clobber
+          # 21.12 версии на Electron больше нет: выпуск с подписанными APK — «последний» на GitHub (тестовые android-test-* сюда не попадают)
+          gh release edit "v$VER" -R "$GITHUB_REPOSITORY" --latest
