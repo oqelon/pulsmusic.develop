@@ -1476,6 +1476,29 @@ mod tests {
         e.drop_voice(id);
     }
 
+    // 21.12 открытие нового звука стирает соседей, окно присылает их заново: повтор не плодит дублей,
+    // состояние то же; повторная отправка без открытия «уже играли» (seen) не трогает
+    #[test]
+    fn reopen_clears_then_resend_is_idempotent() {
+        let e = Engine { sh: Arc::new(Shared::new()), app: None };
+        let id = e.create();
+        let it = |u: &str, n: &str| NbItem { url: u.into(), id: String::new(), meta: serde_json::json!({ "id": n }), ..Default::default() };
+        for k in ["ro-a", "ro-b", "ro-c"] { crate::localfile::register(k, crate::localfile::Src::File(lab("seek-tone.m4a"))); }
+        let send = |e: &Engine| e.queue(id, Some(it("pulsefile://a/ro-a", "a")), Some(it("pulsefile://a/ro-b", "b")), None, vec![it("pulsefile://a/ro-c", "c")], None, String::new());
+        let snap = |e: &Engine| { let v = e.voice(id).unwrap(); let n = v.nb.lock().unwrap();
+            (n.cur.as_ref().map(|x| x.meta["id"].to_string()), n.next.as_ref().map(|x| x.meta["id"].to_string()), n.ahead.len(), n.seen.len(), n.wgen) };
+        send(&e);
+        let (c0, n0, a0, s0, w0) = snap(&e);
+        e.open(id, "pulsefile://a/ro-a".into(), 0.0);          // то же открытие: соседи стёрты
+        { let v = e.voice(id).unwrap(); let n = v.nb.lock().unwrap(); assert!(n.cur.is_none() && n.next.is_none() && n.ahead.is_empty()); }
+        send(&e); send(&e);                                    // окно присылает дважды — дублей нет
+        let (c1, n1, a1, s1, w1) = snap(&e);
+        assert_eq!((c1, n1, a1), (c0, n0, a0), "после повтора те же соседи и та же копия очереди, без дублей");
+        assert_eq!(s1, s0, "seen не разросся");
+        let _ = w0; assert!(w1 >= 2, "две отправки — два поколения");
+        e.drop_voice(id);
+    }
+
     // декодер без устройства вывода: открываем, перематываем, проверяем, что после перемотки звучит НОВОЕ место
     #[test]
     fn seek_is_exact_and_flushes() {
