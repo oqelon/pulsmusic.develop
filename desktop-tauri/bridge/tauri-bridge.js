@@ -640,7 +640,7 @@
     }
     // мини-окно поверх программ и «масштаб под окно» — только на компьютере
     delete P.miniOpen; delete P.setFit; delete P.getFit;
-    var H = {}, cur = { title: '', artist: '', album: '', cover: '', playing: false, position: 0, duration: 0, shuffle: false, repeat: 0, liked: false, id: '', hasNext: true }, has = false, tm = 0, meta = null, pstate = 'none', extraH = null;
+    var H = {}, cur = { title: '', artist: '', album: '', cover: '', playing: false, position: 0, duration: 0, shuffle: false, repeat: 0, liked: false, id: '', hasNext: true, engine: false }, has = false, tm = 0, meta = null, pstate = 'none', extraH = null;
     var send = function () {
       clearTimeout(tm);
       tm = setTimeout(function () {
@@ -675,7 +675,7 @@
     // Интерфейс сообщает их состояние (mediaExtra) и принимает нажатия (onMediaAction)
     P.mediaExtra = function (o) {
       var ch = false;
-      ['shuffle', 'repeat', 'liked', 'id', 'hasNext'].forEach(function (k) { if (o && o[k] !== undefined && cur[k] !== o[k]) { cur[k] = o[k]; ch = true; } });
+      ['shuffle', 'repeat', 'liked', 'id', 'hasNext', 'engine'].forEach(function (k) { if (o && o[k] !== undefined && cur[k] !== o[k]) { cur[k] = o[k]; ch = true; } });
       if (ch && has) send();
     };
     P.onMediaAction = function (f) { extraH = typeof f === 'function' ? f : null; };

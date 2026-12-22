@@ -138,6 +138,10 @@ pub struct Voice {
     /// Конец трека и кнопки «Дальше / Назад» из шторки движок выполняет сам, без окна (оно в фоне может стоять);
     /// окно получает событие «advanced» и сверяет свою очередь. Очередь при этом одна — в окне.
     nb: Mutex<Nb>,
+    /// 22.12 трек сменился, но ссылка на его звук ещё получается: для системного плеера это «играет», время стоит
+    resolving: AtomicBool,
+    /// 22.12 паузу поставила система (звонок): переход, начатый до неё, не должен запустить звук поверх разговора
+    hold: AtomicBool,
 }
 
 /// элемент очереди глазами движка: адрес звука + сведения о треке (как их прислало окно).
@@ -180,6 +184,25 @@ fn resolve_item(id: &str) -> Result<String, String> {
 /// кому ещё сказать о смене трека движком (Android: служба воспроизведения — шторка обновляется без окна)
 static NOTIFY: OnceLock<Box<dyn Fn(String) + Send + Sync>> = OnceLock::new();
 pub fn set_notify(f: Box<dyn Fn(String) + Send + Sync>) { let _ = NOTIFY.set(f); }
+/// 22.12 «состояние основного голоса изменилось» (играет / пауза / звук догружается / перемотка / новая длительность) —
+/// системный плеер Android сразу берёт точное место у движка (main_state), а не ждёт окно
+static ON_STATE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+pub fn set_on_state(f: Box<dyn Fn() + Send + Sync>) { let _ = ON_STATE.set(f); }
+
+/// что сейчас с основным голосом. moving — звук правда идёт (не догружается и не перематывается)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MainState { pub playing: bool, pub moving: bool, pub loaded: bool, pub t: f64, pub d: f64, pub rate: f64 }
+
+/// Что системный плеер знает о времени: место на момент сообщения и шло ли оно. Android сам двигает полосу от этой
+/// точки, поэтому сообщать надо только о переменах — или когда расчётное место разошлось с настоящим.
+struct Told { key: (u32, bool, bool, u64, u64), t: f64, at: Instant }
+const DRIFT: f64 = 0.35;
+fn need_tell(told: &Option<Told>, key: (u32, bool, bool, u64, u64), s: &MainState) -> bool {
+    match told {
+        None => true,
+        Some(p) => p.key != key || (p.t + if s.moving { p.at.elapsed().as_secs_f64() * s.rate } else { 0.0 } - s.t).abs() > DRIFT,
+    }
+}
 
 impl Voice {
     fn new(id: u32, tx: Sender<Cmd>, out_rate: u32) -> Voice {
@@ -209,6 +232,8 @@ impl Voice {
             ev_err: AtomicBool::new(false),
             ev_t: AtomicU64::new(0),
             nb: Mutex::new(Nb::default()),
+            resolving: AtomicBool::new(false),
+            hold: AtomicBool::new(false),
         }
     }
     pub fn position(&self, out_rate: u32) -> f64 {
@@ -356,6 +381,7 @@ impl Engine {
     fn open_inner(&self, id: u32, url: String, start: f64) {
         if let Some(v) = self.voice(id) {
             v.playing.store(false, Ordering::Relaxed);
+            v.resolving.store(false, Ordering::Relaxed);
             v.loaded.store(false, Ordering::Relaxed);
             v.ev_loaded.store(false, Ordering::Relaxed);
             v.ev_err.store(false, Ordering::Relaxed);
@@ -368,6 +394,7 @@ impl Engine {
     }
     pub fn play(&self, id: u32) {
         if let Some(v) = self.voice(id) {
+            v.hold.store(false, Ordering::Relaxed);
             if v.ended.load(Ordering::Relaxed) { return; }
             v.playing.store(true, Ordering::Relaxed);
         }
@@ -417,6 +444,7 @@ impl Engine {
             self.sh.dnote(format!("переход ({by}) к {}: ссылки нет, получаю сам", item.id));
             let (v2, id) = (v.clone(), item.id.clone());
             v.playing.store(false, Ordering::Relaxed);
+            v.resolving.store(true, Ordering::Relaxed);
             std::thread::Builder::new().name("pulse-resolve".into()).spawn(move || {
                 let Some(e) = get() else { return };
                 let t0 = Instant::now();
@@ -427,6 +455,7 @@ impl Engine {
                         if fresh { let mut it = item; it.url = url; e.start_item(&v2, it, dir, by); } else { e.sh.dnote(format!("ссылка на трек {id} пришла, но очередь уже другая — переход отменён")); }
                     }
                     Err(m) => {
+                        v2.resolving.store(false, Ordering::Relaxed);
                         e.sh.dnote(format!("ОШИБКА ссылки на трек {id} за {} мс: {}", t0.elapsed().as_millis(), m.chars().take(120).collect::<String>()));
                         e.sh.note(format!("очередь движка: звук трека {id} не получен ({m})"));
                         if let Some(a) = &e.app { let _ = a.emit("pulse-engine", Ev { v: v2.id, k: "ended", t: 0.0, d: f64::NAN, e: None }); }
@@ -442,10 +471,50 @@ impl Engine {
     fn start_item(&self, v: &Arc<Voice>, item: NbItem, dir: i32, by: &'static str) {
         self.sh.dnote(format!("движок переходит ({by}) к {}", if item.id.is_empty() { "файлу" } else { item.id.as_str() }));
         self.open_inner(v.id, item.url.clone(), 0.0);
-        v.playing.store(true, Ordering::Relaxed);
+        // пока ссылка получалась, позвонили — новый трек открыт, но ждёт конца разговора
+        let held = v.hold.load(Ordering::Relaxed);
+        v.playing.store(!held, Ordering::Relaxed);
         let msg = serde_json::json!({ "dir": dir, "by": by, "url": item.url, "meta": item.meta }).to_string();
         if let Some(a) = &self.app { let _ = a.emit("pulse-engine", Ev { v: v.id, k: "advanced", t: 0.0, d: f64::NAN, e: Some(msg.clone()) }); }
         if let Some(f) = NOTIFY.get() { f(msg); }
+        if held { self.emit_sys(v, "syspause"); }
+    }
+    // ---------- 22.12 команды системы (звонок, шторка, наушники) основному голосу — без окна ----------
+    // Окно узнаёт о них событиями syspause / sysplay / sysseek и только повторяет состояние: оно в свёрнутом приложении
+    // может стоять минутами, и команда «продолжить после звонка», отданная ему, просто терялась.
+    fn emit_sys(&self, v: &Voice, k: &'static str) {
+        if let Some(a) = &self.app { let _ = a.emit("pulse-engine", Ev { v: v.id, k, t: v.position(self.out_rate()), d: f64_get(&v.dur), e: None }); }
+        if let Some(f) = ON_STATE.get() { f(); }
+    }
+    fn main_voice(&self) -> Option<Arc<Voice>> { self.voice(self.sh.main.load(Ordering::Relaxed)) }
+    /// играть / пауза. false — движку нечего (трек не загружен, кончился): решает окно
+    pub fn main_play(&self, on: bool) -> bool {
+        let Some(v) = self.main_voice() else { return false };
+        if on {
+            if v.resolving.load(Relaxed) { v.hold.store(false, Relaxed); if let Some(f) = ON_STATE.get() { f(); } return true; }
+            if !v.loaded.load(Relaxed) || v.ended.load(Relaxed) { return false; }
+            v.hold.store(false, Relaxed);
+            if !v.playing.swap(true, Relaxed) { self.sh.dnote("команда системы: играть".into()); self.emit_sys(&v, "sysplay"); }
+        } else {
+            v.hold.store(true, Relaxed);
+            // плавный переход доигрывает прежний трек вторым голосом — он тоже замолкает
+            if let Ok(l) = self.sh.voices.lock() { for x in l.iter().filter(|x| x.id != v.id) { x.playing.store(false, Relaxed); } }
+            if v.playing.swap(false, Relaxed) { self.sh.dnote("команда системы: пауза".into()); self.emit_sys(&v, "syspause"); }
+            else if !v.resolving.load(Relaxed) { return false; }
+        }
+        true
+    }
+    pub fn main_seek(&self, t: f64) -> bool {
+        let Some(v) = self.main_voice() else { return false };
+        if !v.loaded.load(Relaxed) || v.ended.load(Relaxed) { return false; }
+        voice_seek(&v, t); self.emit_sys(&v, "sysseek"); true
+    }
+    pub fn main_state(&self) -> Option<MainState> { self.main_voice().map(|v| Self::voice_main(&v, self.out_rate())) }
+    fn voice_main(v: &Voice, rate: u32) -> MainState {
+        let res = v.resolving.load(Relaxed) && !v.hold.load(Relaxed);
+        let (p, l) = (v.playing.load(Relaxed), v.loaded.load(Relaxed));
+        MainState { playing: p || res, moving: p && l && !v.starved.load(Relaxed) && !v.seeking.load(Relaxed), loaded: l,
+            t: if res { 0.0 } else { v.position(rate) }, d: f64_get(&v.dur), rate: f32_get(&v.rate) as f64 }
     }
     /// 21.12 копия очереди кончается, а окно стоит — продолжение берётся у Яндекса: «Моя волна» (st = wave, запас ≥ 3)
     /// или похожее на последний трек (st = similar, когда копия пуста — альбом/плейлист кончился). then_advance — трек
@@ -524,7 +593,7 @@ impl Engine {
     /// кнопка «Дальше / Назад» снаружи (шторка, экран блокировки, наушники, часы) — для основного голоса
     pub fn skip_main(&self, dir: i32) -> bool {
         let id = self.sh.main.load(Ordering::Relaxed);
-        match self.voice(id) { Some(v) => self.advance(&v, if dir < 0 { -1 } else { 1 }, if dir < 0 { "prev" } else { "next" }), None => false }
+        match self.voice(id) { Some(v) => { v.hold.store(false, Ordering::Relaxed); self.advance(&v, if dir < 0 { -1 } else { 1 }, if dir < 0 { "prev" } else { "next" }) } None => false }
     }
     /// Перемотка: старый звук выбрасывается сразу (вывод больше его не возьмёт), декодер встаёт на новое место.
     pub fn seek(&self, id: u32, t: f64) { if let Some(v) = self.voice(id) { voice_seek(&v, t); } }
@@ -1414,6 +1483,7 @@ struct Ev { v: u32, k: &'static str, t: f64, d: f64, e: Option<String> }
 fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
     let t0 = Instant::now();
     let (mut seen_under, mut seen_late, mut seen_slow) = (0u64, 0u64, 0u64);
+    let mut told: Option<Told> = None;
     loop {
         std::thread::sleep(Duration::from_millis(50));
         let rate = sh.out_rate.load(Ordering::Relaxed);
@@ -1455,12 +1525,38 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
             // 21.12 копия очереди на исходе — продолжение станцией (если окно так попросило)
             if v.playing.load(Ordering::Relaxed) { if let Some(e) = get() { e.fill(&v, false); } }
         }
+        // 22.12 системному плееру — только перемены и расхождения (обычно 1–3 сообщения на трек, без таймеров)
+        if let (Some(f), Some(v)) = (ON_STATE.get(), get().and_then(|e| e.main_voice())) {
+            let s = Engine::voice_main(&v, rate);
+            let key = (v.id, s.playing, s.moving, s.d.to_bits(), s.rate.to_bits());
+            if need_tell(&told, key, &s) { told = Some(Told { key, t: s.t, at: Instant::now() }); f(); }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 22.12 системный плеер: сообщаем о переменах и расхождении, а не по таймеру
+    #[test]
+    fn tells_system_player_only_when_needed() {
+        let s = |playing, moving, t| MainState { playing, moving, loaded: true, t, d: 200.0, rate: 1.0 };
+        let k = |s: &MainState| (1u32, s.playing, s.moving, s.d.to_bits(), s.rate.to_bits());
+        let a = s(true, true, 10.0);
+        assert!(need_tell(&None, k(&a), &a));
+        let told = |t: f64, ago: u64, x: &MainState| Some(Told { key: k(x), t, at: Instant::now() - Duration::from_secs(ago) });
+        let b = s(true, true, 15.0);
+        assert!(!need_tell(&told(10.0, 5, &a), k(&b), &b), "играет ровно — молчим");
+        let c = s(true, true, 13.0);
+        assert!(need_tell(&told(10.0, 5, &a), k(&c), &c), "звук отстал на 2 с");
+        let d = s(true, false, 15.0);
+        assert!(need_tell(&told(10.0, 5, &a), k(&d), &d), "звук догружается — полоса должна встать");
+        let p = s(false, false, 15.0);
+        assert!(!need_tell(&told(15.0, 60, &p), k(&p), &p), "на паузе — ни одного сообщения");
+        let q = s(false, false, 90.0);
+        assert!(need_tell(&told(15.0, 60, &p), k(&q), &q), "перемотка на паузе");
+    }
 
     fn lab(n: &str) -> std::path::PathBuf { format!("{}/../lab-media/{}", env!("CARGO_MANIFEST_DIR"), n).into() }
 

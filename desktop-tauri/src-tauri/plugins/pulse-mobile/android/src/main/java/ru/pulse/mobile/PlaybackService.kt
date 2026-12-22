@@ -71,6 +71,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         /** Служба уже работает — обновляем её напрямую (без нового запуска: Android 12+ запрещает запускать службы
          *  из фона). Не работает — запускаем; это бывает, когда человек сам нажал «Играть», т.е. «Пульс» на экране. */
         fun update(ctx: Context, a: MediaArgs) {
+            a.at = android.os.SystemClock.elapsedRealtime()
+            truth(a)
             last = a
             beatSet(ctx, a)
             val s = inst
@@ -92,12 +94,36 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 cover = m.optString("cover"); duration = m.optDouble("dur", 0.0).let { if (it.isNaN()) 0.0 else it }
                 id = m.optString("id"); liked = m.optBoolean("liked", false)
                 playing = true; position = 0.0
-                shuffle = p.shuffle; repeat = p.repeat; hasNext = p.hasNext
+                shuffle = p.shuffle; repeat = p.repeat; hasNext = p.hasNext; engine = true
+                at = android.os.SystemClock.elapsedRealtime()
             }
             last = a
             beatCtx?.let { beat(it, a) }   // 21.12 новый трек — другим устройствам сразу, без окна
             val s = inst
-            if (s != null && s.started) s.main.post { if (inst === s) s.refresh(a) }
+            if (s != null && s.started) s.main.post { if (inst === s) { truth(a); s.refresh(a) } }
+        }
+
+        /** 22.12 «играет», место и длительность — у движка, а не из последнего сообщения окна. Раньше полоса времени в
+         *  шторке строилась по месту, которое окно прислало когда-то: пришла обложка, сменилось «в любимом» или
+         *  перемешивание — и старое место уходило системе как «сейчас», полоса откатывалась назад; а пока звук
+         *  догружался, полоса убегала вперёд. Звук играет окно (запасной путь) — место считаем от времени сообщения */
+        private fun truth(a: MediaArgs) {
+            val n = if (a.engine) PulseNative.now() else null
+            val t = android.os.SystemClock.elapsedRealtime()
+            if (n != null && n.size >= 6) {
+                a.playing = n[0] > 0; a.moving = n[1] > 0; a.position = n[3]; a.rate = n[5]
+                if (n[2] > 0 && n[4] > 0) a.duration = n[4]
+            } else {
+                if (a.playing && a.at > 0) { a.position += (t - a.at) / 1000.0; if (a.duration > 0) a.position = minOf(a.position, a.duration) }
+                a.moving = a.playing; a.rate = 1.0
+            }
+            a.at = t
+        }
+
+        /** движок сообщил о перемене (играет, пауза, догружается, перемотка) — шторка сразу, без окна */
+        fun engineChanged() {
+            val s = inst ?: return
+            s.main.removeCallbacks(s.syncR); s.main.post(s.syncR)
         }
 
         // ---------- 21.12 «играет на другом устройстве» ----------
@@ -107,7 +133,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         private val beatH = android.os.Handler(android.os.Looper.getMainLooper())
         @Volatile private var beatCtx: Context? = null
         @Volatile private var beatOn = false
-        private val beatR = object : Runnable { override fun run() { val c = beatCtx; val a = last; if (c != null && a != null && a.playing) { beat(c, a); beatH.postDelayed(this, 60_000L) } } }
+        private val beatR = object : Runnable { override fun run() { val c = beatCtx; val a = last; if (c != null && a != null && a.playing) { truth(a); beat(c, a); beatH.postDelayed(this, 60_000L) } } }
         private fun beatSet(ctx: Context, a: MediaArgs) {
             beatCtx = ctx.applicationContext
             val was = beatOn; beatOn = a.playing
@@ -123,7 +149,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             Thread { try { Chat.call(c, "pb", body, 10000) } catch (e: Throwable) { android.util.Log.i("PulsePlayback", "подтверждение «играет» не ушло: $e") } }.start()
         }
         /** «Слушать здесь» на другом устройстве: пауза здесь (как кнопка «Пауза» в шторке) */
-        fun remotePause() { if (last?.playing == true) PulsePlugin.instance?.sendMedia("pause") }
+        fun remotePause() { val s = inst; if (s != null) s.main.post { s.userPause() } else if (last?.playing == true) PulsePlugin.instance?.sendMedia("pause") }
 
         fun stop(ctx: Context) {
             last = null
@@ -139,7 +165,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
     private var focus: AudioFocusRequest? = null
-    private var resumeOnGain = false
+    private var held = false               // аудиофокус сейчас наш
+    private var resumeOnGain = false       // музыку остановила система (звонок) — продолжить, когда звук освободится
+    private var lostInCall = false         // фокус забрали насовсем, но во время звонка: после него просим сами
+    private var modeL: Any? = null         // слушатель «звонок начался / закончился» (Android 12+)
+    private val syncR = Runnable { last?.let { if (started) { val was = it.playing; truth(it); if (was != it.playing) beatSet(this, it); refresh(it) } } }
     private var coverUrl = ""
     private var cover: Bitmap? = null
     val main = Handler(Looper.getMainLooper())
@@ -155,6 +185,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     /** музыка больше не нужна: уведомление убрать, сессию погасить, замки отпустить, службу остановить */
     fun halt() {
         main.removeCallbacks(pauseStop); main.removeCallbacks(releaseLater)
+        resumeOnGain = false; lostInCall = false
         release(); dropFocus()
         try { session.setPlaybackState(PlaybackStateCompat.Builder().setState(PlaybackStateCompat.STATE_STOPPED, 0, 0f).build()); session.isActive = false } catch (_: Throwable) {}
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); fg = false; shown = ""; metaKey = ""
@@ -164,16 +195,72 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private fun act(a: String, arg: Double? = null) { android.util.Log.i("PulsePlayback", "кнопка: $a" + (if (PulsePlugin.instance == null) " (окна нет)" else "")); PulsePlugin.instance?.sendMedia(a, arg) }
 
     private val noisy = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) { if (i?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) act("pause") }
+        override fun onReceive(c: Context?, i: Intent?) { if (i?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) { resumeOnGain = false; lostInCall = false; sysPause("наушники отключены") } }
+    }
+
+    // ---------- пауза и продолжение: человек, система, звонок ----------
+    /** пауза, которую ставит система. Движку — напрямую: окно в свёрнутом приложении может стоять */
+    private fun sysPause(why: String): Boolean {
+        val a = last ?: return false
+        truth(a)
+        if (!a.playing) return false
+        android.util.Log.i("PulsePlayback", "пауза: $why")
+        if (!a.engine || !PulseNative.setPlaying(false)) { act("pause"); if (!a.engine) { a.playing = false; a.moving = false } }
+        syncR.run()
+        return true
+    }
+    /** человек нажал «Пауза» (шторка, наушники, часы) — после звонка музыка сама не включится */
+    fun userPause() {
+        resumeOnGain = false; lostInCall = false
+        if (!sysPause("кнопка")) last?.let { refresh(it) }
+    }
+    fun userPlay() {
+        resumeOnGain = false; lostInCall = false
+        if (last?.engine != true || !PulseNative.setPlaying(true)) act("play")
+        syncR.run()
     }
 
     private val onFocus = AudioManager.OnAudioFocusChangeListener { ch ->
+        android.util.Log.i("PulsePlayback", "аудиофокус: $ch, звонок: ${inCall()}, ждём: $resumeOnGain")
         when (ch) {
-            // звук забрала другая программа насовсем — фокус отпускаем, при следующем «Играть» попросим снова
-            AudioManager.AUDIOFOCUS_LOSS -> { resumeOnGain = false; act("pause"); dropFocus() }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { if (last?.playing == true) { resumeOnGain = true; act("pause") } }
-            AudioManager.AUDIOFOCUS_GAIN -> { if (resumeOnGain) { resumeOnGain = false; act("play") } }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                // звук забрали насовсем. Во время звонка (так делают некоторые звонилки) — всё равно продолжим после него;
+                // иначе это другой плеер: отпускаем и сами не включаемся
+                val call = inCall()
+                if (call) { if (sysPause("звонок")) resumeOnGain = true } else { resumeOnGain = false; sysPause("звук забрала другая программа") }
+                lostInCall = call && resumeOnGain
+                dropFocus()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { held = false; if (sysPause("звук временно забрали")) resumeOnGain = true }
+            AudioManager.AUDIOFOCUS_GAIN -> { held = true; tryResume() }
         }
+    }
+
+    private fun am() = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    /** звонит или идёт разговор (обычный или в мессенджере) — без разрешения на телефон */
+    private fun inCall(): Boolean = am().mode.let { it == AudioManager.MODE_RINGTONE || it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION }
+
+    /** Продолжить, если музыку остановила система, звук снова наш и разговор правда закончен. Вызывается с двух
+     *  сторон — «фокус вернулся» и «режим звонка выключен»: их порядок у телефонов разный, а между звонком и ответом
+     *  фокус на миг возвращается. Флаг снимается до команды — повторного «Играть» не бывает */
+    private fun tryResume() {
+        if (!resumeOnGain) return
+        if (Build.VERSION.SDK_INT >= 31 && inCall()) return     // конец разговора придёт в слушатель режима
+        if (!held) { if (!lostInCall) return; askFocus(); if (!held) return }
+        resumeOnGain = false; lostInCall = false
+        android.util.Log.i("PulsePlayback", "звонок закончен — продолжаем")
+        if (last?.engine != true || !PulseNative.setPlaying(true)) act("play")
+        syncR.run()
+    }
+
+    private fun watchCalls() {
+        if (Build.VERSION.SDK_INT < 31) return
+        val l = AudioManager.OnModeChangedListener { m -> if (m == AudioManager.MODE_NORMAL) tryResume() }
+        try { am().addOnModeChangedListener(ContextCompat.getMainExecutor(this), l); modeL = l } catch (e: Throwable) { android.util.Log.w("PulsePlayback", "режим звонка: $e") }
+    }
+    private fun unwatchCalls() {
+        if (Build.VERSION.SDK_INT >= 31) (modeL as? AudioManager.OnModeChangedListener)?.let { try { am().removeOnModeChangedListener(it) } catch (_: Throwable) {} }
+        modeL = null
     }
 
     // подключение браузера медиатеки: системное действие или действие vivo (подменяем на системное — сама
@@ -199,13 +286,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
         session = MediaSessionCompat(this, "Pulse").apply {
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() { act("play") }
-                override fun onPause() { act("pause") }
-                override fun onStop() { act("pause") }
+                override fun onPlay() { userPlay() }
+                override fun onPause() { userPause() }
+                override fun onStop() { userPause() }
                 // 20.12 «Дальше / Назад» выполняет движок (соседей ему присылает окно); соседа нет — решает окно
                 override fun onSkipToNext() { if (!PulseNative.skipTo(1)) act("nexttrack") else android.util.Log.i("PulsePlayback", "кнопка: дальше (движок)") }
                 override fun onSkipToPrevious() { if (!PulseNative.skipTo(-1)) act("previoustrack") else android.util.Log.i("PulsePlayback", "кнопка: назад (движок)") }
-                override fun onSeekTo(pos: Long) { act("seekto", pos / 1000.0) }
+                override fun onSeekTo(pos: Long) { if (last?.engine != true || !PulseNative.seekTo(pos / 1000.0)) act("seekto", pos / 1000.0) }
                 // свои кнопки: «перемешать» и «в любимое» (шторка Android 13+, экран блокировки, оболочки)
                 override fun onCustomAction(action: String?, extras: android.os.Bundle?) {
                     when (action) {
@@ -235,13 +322,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
         @Suppress("DEPRECATION")
         wifi = wm.createWifiLock(if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_HIGH_PERF else WifiManager.WIFI_MODE_FULL, "Pulse:stream").apply { setReferenceCounted(false) }
         ContextCompat.registerReceiver(this, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
+        watchCalls()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         started = true
         if (intent?.getStringExtra("k") == KEY) when (intent?.action) {
             "act:prev" -> if (!PulseNative.skipTo(-1)) act("previoustrack")
-            "act:toggle" -> act(if (last?.playing == true) "pause" else "play")
+            "act:toggle" -> if (last?.playing == true) userPause() else userPlay()
             "act:next" -> if (!PulseNative.skipTo(1)) act("nexttrack")
             "act:shuffle" -> act("shuffle")
             "act:like" -> act("like")
@@ -300,7 +388,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or
                 (if (a.hasNext) PlaybackStateCompat.ACTION_SKIP_TO_NEXT else 0L) or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO or
                 PlaybackStateCompat.ACTION_STOP)
-            .setState(if (a.playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, (a.position * 1000).toLong(), if (a.playing) 1f else 0f)
+            // место и момент, к которому оно относится: дальше полосу двигает сам Android. Звук догружается — скорость 0
+            .setState(if (a.playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, (a.position * 1000).toLong(), if (a.moving) a.rate.toFloat() else 0f, a.at)
             // Android 13+ и оболочки рисуют эти две кнопки рядом с «назад / играть / дальше» — значками «Пульса»
             .addCustomAction(PlaybackStateCompat.CustomAction.Builder(A_SHUFFLE, if (a.shuffle) "Не перемешивать" else "Перемешать", if (a.shuffle) R.drawable.ic_pulse_shuffle_on else R.drawable.ic_pulse_shuffle).build())
             .addCustomAction(PlaybackStateCompat.CustomAction.Builder(A_LIKE, if (a.liked) "Убрать из любимого" else "В любимое", if (a.liked) R.drawable.ic_pulse_like_on else R.drawable.ic_pulse_like).build())
@@ -322,7 +411,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
             }
         }
         main.removeCallbacks(pauseStop); main.removeCallbacks(releaseLater)
-        if (a.playing) { hold(); askFocus() } else { main.postDelayed(releaseLater, 90_000L); main.postDelayed(pauseStop, PAUSE_STOP_MS) }
+        if (a.playing) {
+            // заиграло само собой, пока ждали конца звонка, — человек включил музыку: ждать больше нечего
+            if (resumeOnGain) { resumeOnGain = false; lostInCall = false }
+            hold(); askFocus()
+        } else {
+            main.postDelayed(releaseLater, 90_000L)
+            // долгий разговор: плеер ждёт его конца, а не убирается через 30 минут
+            if (!resumeOnGain) main.postDelayed(pauseStop, PAUSE_STOP_MS)
+        }
     }
 
     private fun pi(code: Int, action: String): PendingIntent =
@@ -370,7 +467,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 var smp = 1; while (maxOf(o.outWidth, o.outHeight) / (smp * 2) >= 512) smp *= 2
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = smp })?.let { fit(it) }
             } catch (_: Throwable) { null }
-            main.post { if (u == coverUrl && bmp != null) { cover = bmp; last?.let { if (running) refresh(it) } } }
+            main.post { if (u == coverUrl && bmp != null) { cover = bmp; last?.let { if (running) { truth(it); refresh(it) } } } }
         }
     }
 
@@ -391,31 +488,32 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     private fun askFocus() {
-        if (focus != null) return
-        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        if (Build.VERSION.SDK_INT >= 26) {
-            val r = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        if (held) return
+        val am = am()
+        val r = if (Build.VERSION.SDK_INT >= 26) {
+            val q = focus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                 .setOnAudioFocusChangeListener(onFocus, main)
                 .build()
-            am.requestAudioFocus(r)
-            focus = r
+            focus = q
+            am.requestAudioFocus(q)
         } else {
             @Suppress("DEPRECATION")
             am.requestAudioFocus(onFocus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
         }
+        held = r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
     private fun dropFocus() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (Build.VERSION.SDK_INT >= 26) focus?.let { am.abandonAudioFocusRequest(it) }
         else @Suppress("DEPRECATION") am.abandonAudioFocus(onFocus)
-        focus = null
+        focus = null; held = false
     }
 
     /** «Пульс» смахнули из недавних — музыка останавливается вместе с ним */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        act("pause")
+        if (!PulseNative.setPlaying(false)) act("pause")
         stopSelf()
         main.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
     }
@@ -425,7 +523,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         if (inst === this) inst = null
         fg = false
         main.removeCallbacks(pauseStop); main.removeCallbacks(releaseLater)
-        release(); dropFocus()
+        release(); dropFocus(); unwatchCalls()
         try { unregisterReceiver(noisy) } catch (_: Throwable) {}
         session.isActive = false
         session.release()

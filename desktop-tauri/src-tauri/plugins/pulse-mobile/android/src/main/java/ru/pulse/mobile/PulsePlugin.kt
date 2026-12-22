@@ -32,6 +32,11 @@ class MediaArgs {
     var cover: String = ""
     var playing: Boolean = false
     var position: Double = 0.0
+    // 22.12 звук играет движок (а не запасной <audio> окна) — «играет» и место служба берёт у него сама
+    var engine: Boolean = false
+    @Transient var moving: Boolean = false
+    @Transient var rate: Double = 1.0
+    @Transient var at: Long = 0L        // к какому моменту относится position (elapsedRealtime)
     var duration: Double = 0.0
     // 13.12 для кнопок «перемешать» и «в любимое» в шторке, на экране блокировки и в плеерах оболочек
     var shuffle: Boolean = false
@@ -108,6 +113,20 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
                     if (r?.contains("ok") == true) done = true
                 }
             }, 8000L + k * 3000L)
+        }
+        // 22.12 проверка звонков и полосы времени (tools/android-calls.py): --ez pulse_test_calls true. Играет движок, файл
+        // кладёт проверка в папку программы; нет файла — ничего не происходит
+        if (activity.intent?.getBooleanExtra("pulse_test_calls", false) == true) {
+            val f = java.io.File(activity.getExternalFilesDir(null), "pulse-test.wav")
+            if (f.exists()) {
+                val js = "(function(){try{if(!window.pulse||!window.pulse.mediaExtra||!window.__TAURI__)return 'wait';if(window.__pt)return 'ok '+window.__pt;window.__pt='start';" +
+                    "var I=window.__TAURI__.core.invoke,ms=navigator.mediaSession;(async function(){try{await I('local_add',{paths:['${f.path}']});var l;for(var i=0;i<20;i++){l=await I('local_list');l=(l&&(l.tracks||l.list))||l;if(l&&l.length)break;await new Promise(function(r){setTimeout(r,500)})}" +
+                    "var t=l[0],id=String(t.file||t.id),u=t.url||('pulsefile://a/'+id);window.__pt='track '+JSON.stringify(t).slice(0,300);" +
+                    "var v=await I('engine_create');await I('engine_open',{v:v,url:u,start:0});await I('engine_play',{v:v});await I('engine_neighbors',{v:v,cur:{url:u,id:'t1',meta:{}},next:null,prev:null,ahead:[],tok:null,q:null,st:''});" +
+                    "ms.metadata=new MediaMetadata({title:'Звонки',artist:'Проверка',album:'',artwork:[]});window.pulse.mediaExtra({engine:true,id:'t1',hasNext:false});ms.playbackState='playing';ms.setPositionState({duration:600,position:0,playbackRate:1});" +
+                    "var n=0;setInterval(async function(){var s=await I('engine_state',{v:v});window.__pt=JSON.stringify(s);n++;if(n%5===0)window.pulse.mediaExtra({liked:n%10===0})},2000)}catch(e){window.__pt='ERR '+e}})();return 'go'}catch(e){return 'ERR '+e}})()"
+                for (k in 0 until 200) webView.postDelayed({ webView.evaluateJavascript(js) { r -> android.util.Log.i("PulsePlugin", "проверка звонков: " + android.os.SystemClock.elapsedRealtime() + " " + r) } }, 8000L + k * 2000L)
+            }
         }
         // 14.12 проверка уведомлений в сборке (tools/android-smoke.py): --ez pulse_test_notify true — «Пульс» сворачивается и
         // показывает сообщение (текст — контрольное сообщение, расшифрованное на этом телефоне), заявку и обновление
