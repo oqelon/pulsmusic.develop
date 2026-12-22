@@ -26,6 +26,8 @@ await build({
 copyFileSync(path.join(src, 'src/index.html'), path.join(out, 'dist/index.html'));
 // 14.12 голос DJ Пульса: реплики WAV (как записаны, без обработки) — рядом с app.js (dist/dj/), интерфейс берёт их запросом по мере надобности
 if (existsSync(path.join(src, 'src/assets/dj'))) cpSync(path.join(src, 'src/assets/dj'), path.join(out, 'dist/dj'), { recursive: true });
+// 22.12 ретро-проигрыватели «Пульс Студио»: корпуса и детали (dist/retro/)
+if (existsSync(path.join(src, 'src/assets/retro'))) cpSync(path.join(src, 'src/assets/retro'), path.join(out, 'dist/retro'), { recursive: true });
 // 20.12 шрифт Medeo Sans встроен в app.css; лицензия SIL OFL 1.1 едет рядом с ним
 if (existsSync(path.join(src, 'src/assets/medeo-OFL.txt'))) copyFileSync(path.join(src, 'src/assets/medeo-OFL.txt'), path.join(out, 'dist/fonts-OFL.txt'));
 const V = path.join(src, 'src/vendor/three-r128/');
