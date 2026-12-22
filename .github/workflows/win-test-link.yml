@@ -1,0 +1,31 @@
+# Прямая ссылка на тестовую сборку для Windows: берёт готовый установщик из запуска tauri-test-win и кладёт его
+# в ПРЕДВАРИТЕЛЬНЫЙ релиз win-test-<номер> (так же, как тестовые сборки для Mac). Обновления и сайт его не видят.
+name: Тестовая сборка Windows — прямая ссылка
+on:
+  workflow_dispatch:
+  push:
+    branches: [tauri-migration]
+    paths: ['.github/workflows/win-test-link.yml']
+permissions:
+  contents: write
+  actions: read
+env:
+  RUN: '51160366465'
+  NUM: '220'
+  SHA: 90cf62b
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pulse-tauri-test-win-220
+          path: out
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la out
+          gh release create "win-test-$NUM" out/*.exe --prerelease --latest=false --target "${{ github.sha }}" --title "Тест Windows №$NUM" --notes "Тестовая сборка, ставится отдельной программой «Pulse Tauri Test» и обычный «Пульс» не трогает. Не подписана. Коммит $SHA."
