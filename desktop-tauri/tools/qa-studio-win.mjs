@@ -24,7 +24,7 @@ let im = await imgs('.lm-cv img'); ok('обложки в медиатеке', im
 ok('кнопки добавления в медиатеке', await page.evaluate(() => /Добавить файлы/.test((document.querySelector('.lm-add') || {}).innerText || '') && /Добавить папку/.test(document.querySelector('.lm-add').innerText)));
 await page.evaluate(() => document.querySelector('.lm-play').click()); await sleep(2500); await press(/^Проигрыватели$/, '.sn-t'); await sleep(1200);
 im = await imgs('.rt-box .rt-pic img'); ok('обложка на пластинке', im.length > 0 && im.every((x) => !x.startsWith('0 ')), im.join(', '));
-im = await imgs('.topbar .isl img'); ok('обложка в острове', im.length > 0 && im.every((x) => !x.startsWith('0 ')), im.join(', ')); await shot('проигрыватель');
+for (let i = 0; i < 24 && !(im = await imgs('.topbar .isl img')).some((x) => !x.startsWith('0 ')); i++) await sleep(1000); /* остров сперва может показывать подсказку клавиш */ ok('обложка в острове', im.length > 0 && im.every((x) => !x.startsWith('0 ')), im.join(', ')); await shot('проигрыватель');
 await press(/^Запись$/, '.sn-t'); await sleep(1200); ok('значки окна тёмные на светлом', await page.evaluate(() => document.documentElement.classList.contains('st-light'))); ok('окно записи', await page.evaluate(() => !!document.querySelector('.rc'))); await shot('запись');
 const csp = errs.filter((e) => /pulsefile|Content Security/.test(e)); ok('окно не запрещает свои обложки', !csp.length, csp.slice(0, 2).join(' | '));
 console.log('STUDIO прочие ошибки', JSON.stringify(errs.slice(0, 8)));
