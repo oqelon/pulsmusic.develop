@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- установка скачанного обновления «Пульса» (подтверждает человек) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- короткий отклик, когда трек «взят» для перестановки -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 14.12 проверка обновлений дважды в день продолжается после перезагрузки телефона -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

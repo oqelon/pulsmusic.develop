@@ -244,7 +244,8 @@
       var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; target = el; fired = false; t0 = Date.now();
       clearTimeout(tm);
       tm = setTimeout(function () {
-        if (!target) return; fired = true;
+        if (!target || document.documentElement.classList.contains('q-dragging')) return;   // строку уже взяли для перестановки (ui/reorder.js) — меню не нужно
+        fired = true;
         try { if (navigator.vibrate) navigator.vibrate(8); } catch (x) {}
         var ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x0, clientY: y0, button: 2 });
         target.dispatchEvent(ev);
