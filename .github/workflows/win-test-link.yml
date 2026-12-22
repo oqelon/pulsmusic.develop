@@ -10,16 +10,16 @@ permissions:
   contents: write
   actions: read
 env:
-  RUN: '51174783802'
-  NUM: '221'
-  SHA: d69e618
+  RUN: '51187961643'
+  NUM: '225'
+  SHA: 6cf2b6e
 jobs:
   link:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: pulse-tauri-test-win-221
+          name: pulse-tauri-test-win-225
           path: out
           run-id: ${{ env.RUN }}
           github-token: ${{ github.token }}
