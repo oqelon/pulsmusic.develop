@@ -483,6 +483,8 @@
         'html.mkl ' + B0 + ':hover{background:rgba(0,0,0,.06)!important;color:#000!important}html.mkl ' + B0 + ':active{background:rgba(0,0,0,.04)!important}' +
         'html.mkl ' + B0 + '.x:hover{background:#c42b1c!important;color:#fff!important}html.mkl ' + B0 + '.x:hover svg{filter:none}' +
         'html.mkl.pulse-blur ' + B0 + ':not(:hover){color:rgba(27,27,31,.45)!important}';
+      // 23.12 «Пульс Studio»: комната, проигрыватели и запись — светлые, белые значки там пропадали (класс ставит StudioNav)
+      css.textContent += css.textContent.slice(css.textContent.indexOf('html.mkl ')).replace(/html\.mkl/g, 'html.st-light');
       document.head.appendChild(css);
       var box = document.createElement('div'); box.className = 'pulse-cap'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Окно');
       var SVG = {

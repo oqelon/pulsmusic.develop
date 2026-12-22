@@ -25,7 +25,7 @@ ok('кнопки добавления в медиатеке', await page.evaluat
 await page.evaluate(() => document.querySelector('.lm-play').click()); await sleep(2500); await press(/^Проигрыватели$/, '.sn-t'); await sleep(1200);
 im = await imgs('.rt-box .rt-pic img'); ok('обложка на пластинке', im.length > 0 && im.every((x) => !x.startsWith('0 ')), im.join(', '));
 im = await imgs('.topbar .isl img'); ok('обложка в острове', im.length > 0 && im.every((x) => !x.startsWith('0 ')), im.join(', ')); await shot('проигрыватель');
-await press(/^Запись$/, '.sn-t'); await sleep(1200); ok('окно записи', await page.evaluate(() => !!document.querySelector('.rc'))); await shot('запись');
+await press(/^Запись$/, '.sn-t'); await sleep(1200); ok('значки окна тёмные на светлом', await page.evaluate(() => document.documentElement.classList.contains('st-light'))); ok('окно записи', await page.evaluate(() => !!document.querySelector('.rc'))); await shot('запись');
 const csp = errs.filter((e) => /pulsefile|Content Security/.test(e)); ok('окно не запрещает свои обложки', !csp.length, csp.slice(0, 2).join(' | '));
 console.log('STUDIO прочие ошибки', JSON.stringify(errs.slice(0, 8)));
 await br.close().catch(() => {}); process.exit(bad ? 1 : 0);
