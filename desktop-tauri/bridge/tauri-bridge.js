@@ -106,6 +106,7 @@
     try {
       var hm = /[#&]pulse-token=([\w-]{20,})/.exec(location.hash || '');
       if (hm) token0 = hm[1];
+      if (/[#&]pulse-token=none\b/.test(location.hash || '')) token0 = '';   // обновление «по воздуху»: входа нет
       if (/[#&]pulse-(token|login)=/.test(location.hash || '')) {
         if (/pulse-login=fail/.test(location.hash)) setTimeout(function () { try { window.dispatchEvent(new CustomEvent('pulse:msg', { detail: 'Не удалось сохранить вход на телефоне. Попробуйте ещё раз.' })); } catch (e) {} }, 1500);
         history.replaceState(null, '', location.pathname);
@@ -370,6 +371,7 @@
     install: function () { return invoke('upd_install').catch(updErr); },
     prepare: function () { return invoke('upd_prepare').catch(updErr); },
     restart: function () { return invoke('upd_restart').catch(function () {}); },
+    ok: function () { return invoke('ota_ok').catch(function () { return null; }); },   // интерфейс открылся (ota.rs)
     ready: function () { return invoke('upd_ready').catch(function () { return null; }); },
     onProgress: function (cb) {
       var off = null, dead = false;

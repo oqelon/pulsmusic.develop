@@ -362,6 +362,15 @@ impl Engine {
     fn voice(&self, id: u32) -> Option<Arc<Voice>> { self.sh.voices.lock().ok()?.iter().find(|v| v.id == id).cloned() }
     fn send(&self, id: u32, c: Cmd) { if let Some(v) = self.voice(id) { if let Ok(t) = v.tx.lock() { let _ = t.send(c); } } }
 
+    /// 22.12 оставить один голос (0 — ни одного): страница открылась заново и прежних не помнит. Возвращает, что он играет
+    pub fn keep(&self, id: u32) -> serde_json::Value {
+        let ids: Vec<u32> = self.sh.voices.lock().map(|l| l.iter().map(|v| v.id).filter(|x| *x != id).collect()).unwrap_or_default();
+        for x in ids { self.drop_voice(x); }
+        let (Some(v), Some(s)) = (self.voice(id), self.state(id)) else { return serde_json::Value::Null };
+        let cur = v.nb.lock().ok().and_then(|n| n.cur.clone());
+        let d = if s.d.is_finite() { serde_json::json!(s.d) } else { serde_json::Value::Null };
+        serde_json::json!({ "t": s.t, "d": d, "playing": s.playing, "loaded": s.loaded, "ended": s.ended, "waiting": s.waiting, "err": s.error, "resolving": v.resolving.load(Relaxed), "cur": cur })
+    }
     pub fn drop_voice(&self, id: u32) {
         self.send(id, Cmd::Stop);
         if let Ok(mut l) = self.sh.voices.lock() {

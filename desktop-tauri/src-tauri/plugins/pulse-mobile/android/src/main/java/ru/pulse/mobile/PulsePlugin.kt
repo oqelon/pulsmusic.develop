@@ -129,6 +129,18 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
                 for (k in 0 until 200) webView.postDelayed({ if (pz.exists()) { pz.delete(); PlaybackService.testPause() }; webView.evaluateJavascript(js) { r -> android.util.Log.i("PulsePlugin", "проверка звонков: " + android.os.SystemClock.elapsedRealtime() + " " + r) } }, 8000L + k * 2000L)
             }
         }
+        // 22.12 проверка обновления «по воздуху» при играющей музыке (tools/android-ota.py): --ez pulse_test_ota true. Файл проверки
+        // встаёт в очередь обычного плеера и включается его же кнопкой; нет файла — ничего не происходит
+        if (activity.intent?.getBooleanExtra("pulse_test_ota", false) == true) {
+            val f = java.io.File(activity.getExternalFilesDir(null), "pulse-test.wav")
+            if (f.exists()) {
+                val js = "(function(){try{if(!window.pulse||!window.__TAURI__)return 'wait';if(sessionStorage.__po==='2')return 'done';" +
+                    "if(sessionStorage.__po==='1'){var b=[].slice.call(document.querySelectorAll('button')).filter(function(x){return /^(Играть|Слушать)$/.test(x.getAttribute('aria-label')||'')&&x.offsetWidth})[0];if(!b)return 'нет кнопки '+(localStorage.getItem('pulse.u.guest.session')||'').length;sessionStorage.__po='2';b.click();return 'play'}" +
+                    "if(window.__po)return 'add';window.__po=1;var I=window.__TAURI__.core.invoke;(async function(){await I('local_add',{paths:['${f.path}']});var l;for(var i=0;i<20;i++){l=await I('local_list');l=(l&&(l.tracks||l.list))||l;if(l&&l.length)break;await new Promise(function(r){setTimeout(r,500)})}" +
+                    "var r=l[0],t={id:'loc:'+r.file,title:'Проверка',artist:'Пульс',artists:[],cover:'',dur:600,local:{file:r.file,s:0,e:0}};sessionStorage.__po='1';window.addEventListener('pagehide',function(){localStorage.setItem('pulse.u.guest.session',JSON.stringify({acct:'guest',queue:[t],idx:0,src:'local',t:30,at:Date.now()}))});location.reload()})();return 'go'}catch(e){return 'ERR '+e}})()"
+                for (k in 0 until 40) webView.postDelayed({ webView.evaluateJavascript(js) { r -> android.util.Log.i("PulsePlugin", "проверка обновления: $r") } }, 6000L + k * 1500L)
+            }
+        }
         // 14.12 проверка уведомлений в сборке (tools/android-smoke.py): --ez pulse_test_notify true — «Пульс» сворачивается и
         // показывает сообщение (текст — контрольное сообщение, расшифрованное на этом телефоне), заявку и обновление
         if (activity.intent?.getBooleanExtra("pulse_test_notify", false) == true) {

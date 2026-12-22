@@ -107,10 +107,21 @@ for arch, name in (("arm64", "Pulse-Android-arm64.apk"), ("x64", "Pulse-Android-
     if name in rel_names:
         a = asset(name); a["sig"] = sign("\n".join(["PULSE-APK-V1", ver, arch, a["sha256"], str(a["size"])])); apk[arch] = a
 if "arm64" in apk:
+    apk["shell"] = ver
     json.dump(apk, open(os.path.join(out, "android.json"), "w"), indent=2)
     print("android.json:", ", ".join(k for k in ("arm64", "x64") if k in apk))
 else:
-    print("android.json не создан: в релизе нет Pulse-Android-arm64.apk")
+    # поменялся только интерфейс (tools/ota.py need): APK прежний, новое придёт по воздуху. Старым программам, которые
+    # обновлений по воздуху не знают, отдаём последний APK — дальше он обновится сам
+    sp = os.path.join(repo_dir, "updates", "ota", "shells.json"); sh = json.load(open(sp)) if os.path.exists(sp) else {}
+    last = max(sh, key=lambda v: [int(x) for x in v.split(".")]) if sh else None
+    if last:
+        old = json.load(open(os.path.join(repo_dir, "updates", last, "android.json")))
+        for arch in ("arm64", "x64"):
+            if arch in old: a = {k: old[arch][k] for k in ("url", "sha256", "size")}; a["sig"] = sign("\n".join(["PULSE-APK-V1", ver, arch, a["sha256"], str(a["size"])])); apk[arch] = a
+        apk["shell"] = last
+        json.dump(apk, open(os.path.join(out, "android.json"), "w"), indent=2); print("android.json: APK прежний,", last)
+    else: print("android.json не создан: в релизе нет Pulse-Android-arm64.apk")
 
 zp = os.path.join(out, f"pulse-app-{ver}.zip")
 subprocess.run([sys.executable, os.path.join(here, "make-bridge.py"), ver, zp], check=True)

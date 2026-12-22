@@ -56,6 +56,13 @@ jobs:
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           VER=$VER node -e "const fs=require('fs');fs.writeFileSync('android.ver.json',JSON.stringify({version:process.env.VER}));fs.writeFileSync('app-meta/package.json',JSON.stringify({name:'pulse',productName:'Пульс',version:process.env.VER,engine:'tauri',platform:'android',build:${{ github.run_number }}},null,2)+'\n')"
           echo "версия $VER"
+      # проверка обновления «по воздуху» на эмуляторе: одноразовый ключ и адрес своего сервера — только в тестовых сборках
+      # (без номера версии). В выпуске этих переменных нет: программа верит лишь ключу разработчика
+      - name: Одноразовый ключ для проверки обновлений
+        if: github.event.inputs.version == ''
+        run: |
+          node -e "const c=require('crypto'),k=c.generateKeyPairSync('ed25519');require('fs').writeFileSync('/tmp/ota-test.pem',k.privateKey.export({type:'pkcs8',format:'pem'}));console.log('PULSE_OTA_TEST_KEY='+k.publicKey.export({type:'spki',format:'der'}).slice(-32).toString('base64'))" >> "$GITHUB_ENV"
+          echo "PULSE_OTA_TEST_URL=http://10.0.2.2:8799/android.json" >> "$GITHUB_ENV"
       - name: Проект Android
         working-directory: desktop-tauri
         run: |
@@ -125,6 +132,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           # тестовые сборки (без номера версии): после снимков — обход интерфейса, каждый элемент каждой вкладки (tools/android-crawl.py)
           script: |
+            [ -n "$PULSE_REL" ] || timeout 1500 python3 desktop-tauri/tools/android-ota.py /tmp/pulse-x86_64-ci.apk shots ${{ steps.v.outputs.ver }} /tmp/ota-test.pem
             python3 desktop-tauri/tools/android-calls.py /tmp/pulse-x86_64-ci.apk shots
             python3 desktop-tauri/tools/android-smoke.py /tmp/pulse-x86_64-ci.apk shots
             [ -n "$PULSE_REL" ] || python3 desktop-tauri/tools/android-crawl.py shots 8

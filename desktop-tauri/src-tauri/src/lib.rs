@@ -27,6 +27,7 @@ mod migrate;
 mod resp;
 mod sacd;
 mod secrets;
+mod ota;
 mod updater;
 mod yastream;
 mod yaresolve;
@@ -153,6 +154,8 @@ fn env_info(app: tauri::AppHandle) -> serde_json::Value {
 fn token_file(app: &tauri::AppHandle) -> Option<PathBuf> { app.path().app_data_dir().ok().map(|d| d.join("yandex-token")) }
 
 /// → (токен, как прочитали — для журнала). Где хранится — secrets.rs (Mac — защищённый файл, Windows — Диспетчер учётных данных)
+#[cfg(target_os = "android")]
+pub(crate) fn ota_token(app: &tauri::AppHandle) -> String { token_get(app).0 }
 fn token_get(app: &tauri::AppHandle) -> (String, String) {
     let w = secrets::place();
     match secrets::get(KEY_USER) {
@@ -782,6 +785,8 @@ async fn dsd_convert(app: tauri::AppHandle, id: String, fmt: String) -> Result<O
 // ——— PULSE Audio Engine: команды окна (см. engine.rs) ———
 fn eng() -> Result<&'static engine::Engine, String> { engine::get().ok_or_else(|| "движок не запущен".to_string()) }
 #[tauri::command] fn engine_create() -> Result<u32, String> { Ok(eng()?.create()) }
+/// 22.12 интерфейс открылся заново (обновление «по воздуху»): голос v продолжает играть, забытые прежней страницей — убираются
+#[tauri::command] fn engine_keep(v: u32) -> Result<serde_json::Value, String> { Ok(eng()?.keep(v)) }
 #[tauri::command] fn engine_drop(v: u32) -> Result<(), String> { eng()?.drop_voice(v); Ok(()) }
 #[tauri::command] fn engine_open(v: u32, url: String, start: f64) -> Result<(), String> { eng()?.open(v, url, start); Ok(()) }
 #[tauri::command] fn engine_play(v: u32) -> Result<(), String> { eng()?.play(v); Ok(()) }
@@ -844,6 +849,8 @@ async fn upd_install(app: tauri::AppHandle) -> serde_json::Value {
 }
 /// async: на Android установщик вызывается через модуль Kotlin — не из главного потока, иначе он ждал бы сам себя
 #[tauri::command] async fn upd_restart(app: tauri::AppHandle) -> serde_json::Value { updater::restart(&app) }
+/// интерфейс открылся и работает — обновление «по воздуху» прошло испытание (ota.rs)
+#[tauri::command] fn ota_ok() -> serde_json::Value { ota::confirm() }
 #[tauri::command] fn upd_ready() -> serde_json::Value { updater::ready() }
 /// лаборатория: тестовый канал обновлений (адрес тестовой ленты или null — обычный канал)
 #[tauri::command] fn upd_test_feed(url: Option<String>) -> Result<serde_json::Value, String> {
@@ -958,6 +965,9 @@ async fn dev_devtools(app: tauri::AppHandle, window: tauri::WebviewWindow) -> se
 #[tauri::command]
 fn app_version(app: tauri::AppHandle) -> serde_json::Value {
     let b = updater::build_no();
+    #[cfg(target_os = "android")]
+    { let sh = app.package_info().version.to_string(); return serde_json::json!({ "version": ota::version(&sh), "shell": sh, "engine": "tauri", "tauri": tauri::VERSION, "electron": "", "packaged": true }); }
+    #[allow(unreachable_code)]
     serde_json::json!({ "version": if b > 0 { format!("{} (Tauri, тест №{b})", app.package_info().version) } else { app.package_info().version.to_string() }, "engine": "tauri", "tauri": tauri::VERSION, "electron": "", "packaged": true })
 }
 
@@ -970,10 +980,16 @@ pub fn run() {
     // Android: музыка в фоне, плеер в шторке, отступы экрана, установка обновления (plugins/pulse-mobile)
     #[cfg(target_os = "android")]
     let b = b.plugin(tauri_plugin_pulse_mobile::init());
+    #[allow(unused_mut)]
+    let mut ctx: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    #[cfg(target_os = "android")]
+    ota::layer(&mut ctx);
     b
         .setup(|app| {
             crash_hook(data_dir(app.handle()).join("last-crash.txt"));   // 12.12: причина вылета — в журнал при следующем запуске
             secrets::init(data_dir(app.handle()));   // до всего, что читает токен и ключи друзей
+            #[cfg(target_os = "android")]
+            ota::start(app.handle());   // до открытия окна: какой интерфейс показывать
             if !RELEASE { if let Some(m) = lab_media(app.handle()) { lab::setup(m); } }
             else { let h = app.handle().clone(); tauri::async_runtime::spawn(async move { let _ = open_ui(h).await; }); }
             engine::start(Some(app.handle().clone()));
@@ -1016,8 +1032,8 @@ pub fn run() {
                 responder.respond(r);
             });
         })
-        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
-        .build(tauri::generate_context!())
+        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_keep, ota_ok, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
+        .build(ctx)
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {
             tauri::RunEvent::Exit => { cd::on_exit(); updater::on_exit(); }

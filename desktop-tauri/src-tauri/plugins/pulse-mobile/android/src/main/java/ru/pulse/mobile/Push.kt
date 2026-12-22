@@ -124,7 +124,12 @@ class UpdateJob : JobService() {
             return false
         }
         fun check(ctx: Context) {
-            val cur = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
+            var cur = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
+            // 22.12 интерфейс мог обновиться «по воздуху» (ota.rs) — тогда версия новее, чем у APK
+            try {
+                val v = JSONObject(java.io.File(ctx.dataDir, "ota/state.json").readText()).optJSONObject("cur")?.optString("version") ?: ""
+                if (v.isNotEmpty() && newer(v, cur)) cur = v
+            } catch (_: Throwable) {}
             for (u in FEEDS) try {
                 val c = URL(u).openConnection() as HttpURLConnection
                 c.connectTimeout = 10000; c.readTimeout = 15000

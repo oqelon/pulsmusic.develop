@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const KEY: &str = "0YOwoaasY+1McD/zRxs0yNs3eywt/TCfmjYyMDkCuIs=";
+pub(crate) const KEY: &str = "0YOwoaasY+1McD/zRxs0yNs3eywt/TCfmjYyMDkCuIs=";
 /// тестовый открытый ключ (закрытый — только у разработчика, не в репозитории); действует только на тестовом канале
 const TEST_KEY: &str = "s3Eo5P9v17NryrIkpgT8ZajAPhfx8sZxv8xinhNBuZc=";
 const REPO: &str = "oqelon/pulsmusic.develop";
@@ -148,10 +148,12 @@ async fn mac_entry(m: &Value, key: &str, test: bool) -> Result<Value, String> {
     let c = client()?;
     let j = get_json(&c, &format!("{base}/{file}"), 15000, "application/json").await.map_err(|_| wait.clone())?;
     let v = sv(m, "version");
-    let a = j[arch()].clone();
+    let mut a = j[arch()].clone();
     let ok = if android { verify_apk(&v, arch(), &a, key) } else if win { verify_win(&v, arch(), &a, key) } else { verify_mac(&v, arch(), &a, key) };
     if sv(&j, "version") != v || !ok { return Err(wait); }
     if !test && !sv(&a, "url").starts_with(PKG_PREFIX) { return Err(format!("Адрес сборки для {what} не похож на релиз «Пульса» — обновление отменено")); }
+    // какой APK внутри: у выпуска, где поменялся только интерфейс, он прежний (tools/ota.py)
+    if android && j["shell"].is_string() { a["shell"] = j["shell"].clone(); }
     Ok(a)
 }
 
@@ -163,17 +165,36 @@ fn available(m: &Value, test: bool, cur: &str) -> bool {
 
 // ——— команды ———
 
+/// Android: сначала — обновление интерфейса «по воздуху» (ota.rs), APK — только если вышла версия новее и того
+#[cfg(target_os = "android")]
 pub async fn check(cur: String) -> Result<Value, String> {
+    let mut ota = crate::ota::check(&cur).await;
+    let eff = crate::ota::version(&cur);
+    let apk = check_native(eff.clone(), &cur).await;
+    let apk_ver = apk.as_ref().ok().filter(|v| v["available"] == true && v["needInstaller"] == false).map(|v| sv(v, "version"));
+    if let Ok(Some(p)) = ota.as_mut() { if apk_ver.map_or(true, |a| !newer(&a, &sv(p, "version"))) { p["current"] = json!(eff); return Ok(p.clone()); } }
+    match (apk, ota) {
+        // вышло обновление интерфейса, а его лента не открылась — это не «у вас последняя версия»
+        (Ok(v), Err(e)) if v["available"] != true && newer(&sv(&v, "version"), &eff) => Err(e),
+        (Ok(mut v), _) => { if crate::ota::must() { v["mandatory"] = json!(true); } Ok(v) }
+        (e, _) => e,
+    }
+}
+#[cfg(not(target_os = "android"))]
+pub async fn check(cur: String) -> Result<Value, String> { check_native(cur.clone(), &cur).await }
+
+/// cur — версия, которую видит человек; shell — версия установленной программы
+async fn check_native(cur: String, shell: &str) -> Result<Value, String> {
     let test = st().test_feed.clone();
     let is_test = test.is_some();
     let (m, key) = feed(test).await?;
-    let avail = available(&m, is_test, &cur);
+    let mut avail = available(&m, is_test, &cur);
     let mut size = 0;
     let mut why = String::new();
     let mut need_installer = false;
     if avail {
         if cfg!(any(target_os = "macos", target_os = "windows", target_os = "android")) {
-            match mac_entry(&m, key, is_test).await { Ok(a) => size = num(&a, "size"), Err(e) => { need_installer = true; why = e; } }
+            match mac_entry(&m, key, is_test).await { Ok(a) if a["shell"].as_str().map_or(false, |s| !newer(s, shell)) => avail = false, Ok(a) => size = num(&a, "size"), Err(e) => { need_installer = true; why = e; } }
         } else { need_installer = true; why = "Обновление по воздуху на этой системе не поддерживается".into(); }
     }
     let ready = st().staged.as_ref().map_or(false, |s| s.version == sv(&m, "version") && (!is_test || s.build == num(&m, "build")));
@@ -219,6 +240,17 @@ pub async fn prepare(cur: String, progress: impl Fn(f64, &str) + Send + Sync + '
         if s.preparing { return Err("Обновление уже скачивается".into()); }
         s.preparing = true;
     }
+    #[cfg(target_os = "android")]
+    let r = {
+        progress(0.0, "Проверяю последнюю версию");
+        match check(cur.clone()).await {
+            Err(e) => Err(e),
+            Ok(v) if v["ota"] == true => { let r = crate::ota::prepare(&progress).await; if r.is_ok() { st().staged = None; } r }
+            Ok(v) if v["available"] != true => Err("У вас уже последняя версия".to_string()),
+            Ok(_) => prepare_inner(cur, &progress).await,
+        }
+    };
+    #[cfg(not(target_os = "android"))]
     let r = prepare_inner(cur, &progress).await;
     st().preparing = false;
     r
@@ -374,6 +406,7 @@ async fn tokio_sleep(ms: u64) {
 }
 
 pub fn ready() -> Value {
+    if cfg!(target_os = "android") && st().staged.is_none() { if let Some(v) = crate::ota::ready() { return json!({ "version": v, "engine": false, "ota": true, "admin": false }); } }
     match st().staged.as_ref() { Some(s) => json!({ "version": s.version, "engine": true, "admin": s.admin }), None => Value::Null }
 }
 
@@ -458,7 +491,7 @@ pub fn restart(app: &tauri::AppHandle) -> Value {
         use tauri_plugin_pulse_mobile::PulseMobileExt;
         return match staged_apk() {
             Some(p) => app.pulse_mobile().install(&p.to_string_lossy()).unwrap_or_else(|e| serde_json::json!({ "error": e })),
-            None => serde_json::json!({ "error": "Обновление ещё не скачано" }),
+            None => crate::ota::apply(app),
         };
     }
     #[allow(unreachable_code)]
