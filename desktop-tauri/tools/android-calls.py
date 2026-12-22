@@ -11,8 +11,8 @@ os.makedirs(OUT, exist_ok=True)
 res = []; log = open(os.path.join(OUT, 'calls.txt'), 'w')
 
 
-def say(*a):
-    print(*a, flush=True); print(*a, file=log, flush=True)
+def say(*a, **k):
+    print(*a, flush=True, **k); print(*a, file=log, flush=True, **k)
 
 
 def adb(*a, timeout=120):
