@@ -1,0 +1,59 @@
+# «Пульс Studio» на настоящем Windows: собирает программу с портом отладки, добавляет свою музыку с обложками и проверяет,
+# что обложки видны в медиатеке, на пластинке и в острове (tools/qa-studio-win.mjs). Запуск — отправкой ветки studio-win-*.
+name: Studio на Windows (проверка)
+on:
+  push:
+    branches: ['studio-win-*']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri -> target
+          key: qa-win
+      - name: Сборка (выпускной вариант + порт отладки)
+        shell: bash
+        working-directory: desktop-tauri
+        env:
+          CI: 'true'
+          PULSE_RELEASE: '1'
+        run: |
+          bash prepare-ui.sh 0.38.0
+          VER=$(tr -d ' \r\n' < RELEASE)
+          rm -f ui/lab.html
+          VER=$VER node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('src-tauri/tauri.release.conf.json','utf8'));c.version=process.env.VER;fs.writeFileSync('rel.conf.json',JSON.stringify(c,null,2));fs.writeFileSync('app-meta/package.json',JSON.stringify({name:'pulse',productName:'Пульс',version:process.env.VER,engine:'tauri',build:0},null,2)+'\n')"
+          npx --yes @tauri-apps/cli@2 build --target x86_64-pc-windows-msvc --no-bundle --ci --config rel.conf.json --features qa-cdp
+          echo "PULSE_EXE=$(cygpath -w "$PWD/src-tauri/target/x86_64-pc-windows-msvc/release/pulse-tauri.exe")" >> $GITHUB_ENV
+      - name: Своя музыка с обложками
+        shell: pwsh
+        run: |
+          $m = "$env:RUNNER_TEMP\Музыка"; $a = "$m\Альбом один"; $z = "$m\Загрузки"
+          New-Item -ItemType Directory -Force $a, $z | Out-Null
+          Copy-Item desktop-tauri/lab-media/flac-16-44.flac "$a\01 Первая.flac"; Copy-Item desktop-tauri/lab-media/mp3-320.mp3 "$z\Песня.mp3"
+          Copy-Item desktop-tauri/lab-media/cover.jpg "$z\cover.jpg"
+          Add-Type -AssemblyName System.Drawing   # большая обложка (больше 300 КБ) — программа делает из неё маленькую
+          $b = New-Object System.Drawing.Bitmap 1600, 1600; $r = New-Object Random 5; $g = [System.Drawing.Graphics]::FromImage($b)
+          for ($i = 0; $i -lt 6000; $i++) { $c = [System.Drawing.Color]::FromArgb($r.Next(256), $r.Next(256), $r.Next(256)); $g.FillEllipse((New-Object System.Drawing.SolidBrush $c), $r.Next(1600), $r.Next(1600), 40, 40) }
+          $b.Save("$a\folder.png", [System.Drawing.Imaging.ImageFormat]::Png); Get-ChildItem -Recurse $m | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+      - name: Проверка
+        shell: pwsh
+        run: |
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          $p = Start-Process $env:PULSE_EXE -PassThru; Start-Sleep 15
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\qa" | Out-Null; Copy-Item desktop-tauri/tools/qa-studio-win.mjs "$env:RUNNER_TEMP\qa\"
+          Push-Location "$env:RUNNER_TEMP\qa"; npm init -y | Out-Null; npm i playwright-core@1.49.1 --silent
+          node qa-studio-win.mjs "$env:RUNNER_TEMP\Музыка\Альбом один" "$env:RUNNER_TEMP\Музыка\Загрузки\Песня.mp3"; $c = $LASTEXITCODE; Pop-Location
+          Write-Host "процесс жив: $(-not $p.HasExited)"; exit $c

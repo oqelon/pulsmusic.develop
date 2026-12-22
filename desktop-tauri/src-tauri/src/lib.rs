@@ -597,6 +597,20 @@ fn lib_sig(roots: &[String]) -> u64 {
     for e in &all { h = h.wrapping_mul(1_000_003).wrapping_add(e.s).wrapping_add(e.m as u64).wrapping_add(e.p.len() as u64); }
     h
 }
+/// Windows: уменьшенная копия обложки (на Mac это делает sips). Метка .try — на случай битой картинки: если программа на ней
+/// закрылась, второй раз её не трогаем
+#[cfg(windows)]
+fn win_thumb(src: &std::path::Path, dst: &std::path::Path) -> bool {
+    let mark = dst.with_extension("try"); if mark.exists() { return false; }
+    let _ = std::fs::write(&mark, b"");
+    let ok = (|| -> Option<()> {
+        let img = image::ImageReader::open(src).ok()?.with_guessed_format().ok()?.decode().ok()?;
+        let small = img.thumbnail(400, 400).to_rgb8(); let mut buf: Vec<u8> = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 86).encode_image(&small).ok()?;
+        std::fs::write(dst, buf).ok()
+    })().is_some();
+    let _ = std::fs::remove_file(&mark); ok && dst.exists()
+}
 fn lib_start(app: &tauri::AppHandle) {
     let Ok(dd) = app.path().app_data_dir() else { return };
     let _ = std::fs::create_dir_all(&dd);
@@ -652,7 +666,9 @@ fn lib_scan(app: &tauri::AppHandle) {
         let thumb = |src: &std::path::Path, dst: &std::path::Path| -> bool {
             #[cfg(target_os = "macos")]
             { std::process::Command::new("/usr/bin/sips").args(["-Z", "400", "-s", "format", "jpeg", "-s", "formatOptions", "86"]).arg(src).arg("--out").arg(dst).output().map(|o| o.status.success() && dst.exists()).unwrap_or(false) }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(windows)]
+            { win_thumb(src, dst) }
+            #[cfg(not(any(target_os = "macos", windows)))]
             { let _ = (src, dst); false }
         };
         let log = |m: String| eprintln!("[pulse] {m}");

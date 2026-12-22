@@ -42,6 +42,6 @@ const ip = path.join(uiDir, 'index.html');
 let h = fs.readFileSync(ip, 'utf8');
 if (!h.includes('<script src="app.js"></script>')) throw new Error('нет <script src="app.js"> в index.html');
 h = h.replace('<script src="app.js"></script>', '<script src="pulse-bridge.js"></script>\n<script src="app.js"></script>');
-h = h.replace(/(connect-src [^;"]*)/, '$1 ipc: http://ipc.localhost');
+h = h.replace(/(connect-src [^;"]*)/, '$1 ipc: http://ipc.localhost http://pulsefile.localhost').replace(/(img-src [^;"]*)/, '$1 http://pulsefile.localhost');   // http://pulsefile.localhost — свои обложки и файлы на Windows (см. fileUrl в мосте)
 fs.writeFileSync(ip, h);
 console.log('pulse-bridge.js:', out.length, 'байт');

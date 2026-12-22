@@ -307,6 +307,23 @@
   P.socialSet = function (p) { return invoke('social_set', { patch: p || {} }); };
   // 0.44.1 прежние ключи этого компьютера — открыть старые сообщения (на Mac может спросить пароль Связки ключей)
   P.socialOld = function () { return invoke('social_old'); };
+  // 23.12 Windows: WebView2 не открывает адреса вида pulsefile://… — свои схемы программы там доступны только как
+  // http://pulsefile.localhost/… (на Mac — наоборот). Интерфейс и сохранённые списки везде хранят pulsefile://, поэтому адрес
+  // меняется в последний момент: у картинок, в плашке Windows «сейчас играет» и по запросу (P.fileUrl)
+  var fileUrl = function (u) { return WIN && typeof u === 'string' && u.indexOf('pulsefile://') === 0 ? 'http://pulsefile.localhost/' + u.slice(12) : u; };
+  P.fileUrl = fileUrl;
+  if (WIN && typeof HTMLImageElement !== 'undefined') {
+    try {
+      var IP = HTMLImageElement.prototype, sd = Object.getOwnPropertyDescriptor(IP, 'src'), sa = Element.prototype.setAttribute;
+      Object.defineProperty(IP, 'src', { configurable: true, enumerable: sd.enumerable, get: function () { return sd.get.call(this); }, set: function (v) { sd.set.call(this, fileUrl(v)); } });
+      IP.setAttribute = function (n, v) { return sa.call(this, n, n === 'src' ? fileUrl(v) : v); };
+      if (typeof window.MediaMetadata === 'function') {
+        var MM = window.MediaMetadata;
+        var MM2 = function MediaMetadata(o) { o = Object.assign({}, o); if (o.artwork) o.artwork = [].concat(o.artwork).map(function (a) { return Object.assign({}, a, { src: fileUrl(a.src) }); }); return new MM(o); };
+        MM2.prototype = MM.prototype; window.MediaMetadata = MM2;
+      }
+    } catch (e) { enote('local', 'адреса обложек: ' + e); }
+  }
   // своя музыка (library.rs): окно получает список и адреса pulsefile://, не сами пути к файлам
   var dropAt = 0, dropPaths = [];
   try {
@@ -315,7 +332,9 @@
       dropAt = Date.now(); dropPaths = ps;
       // открыта «Запись CD» — файлы идут в список диска, а не в «Мою музыку»: окну передаём обычное событие drop
       // (страница сама вызовет cd.addFiles, пути возьмутся отсюда)
-      var cdp = document.querySelector('.cd-page');
+      // 23.12 окно записи теперь внутри «Пульс Studio» (.rc) — считается открытым, только если его видно на экране
+      var cdp = document.querySelector('.cd-page') || document.querySelector('.rc');
+      if (cdp) { var cr = cdp.getBoundingClientRect(); if (cr.bottom < innerHeight * 0.25 || cr.top > innerHeight * 0.75) cdp = null; }
       if (cdp) {
         try { var dt = new DataTransfer(); ps.forEach(function (p) { dt.items.add(new File([], String(p).split(/[\\/]/).pop() || 'file')); }); cdp.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); }
         catch (x) { enote('cd', 'перетаскивание: ' + x); }

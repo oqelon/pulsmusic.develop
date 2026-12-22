@@ -12,6 +12,7 @@
     $('tt').textContent = t ? t.title || '' : 'Ничего не играет';
     $('ar').textContent = t ? t.artist || '' : '«Пульс»';
     var c = t && t.cover ? String(t.cover) : '';
+    if (/Windows/.test(navigator.userAgent) && c.indexOf('pulsefile://') === 0) c = 'http://pulsefile.localhost/' + c.slice(12);   // WebView2 открывает свои схемы только так
     $('cv').style.backgroundImage = /^(https:|data:|pulsefile:|http:\/\/pulsefile\.localhost)/.test(c) ? 'url("' + c.replace(/"/g, '%22') + '")' : '';
     $('pi').innerHTML = s && s.playing ? PAUSE : PLAY;
     $('play').setAttribute('aria-label', s && s.playing ? 'Пауза' : 'Играть');

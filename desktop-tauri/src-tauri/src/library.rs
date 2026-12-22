@@ -603,6 +603,29 @@ fn pick_cover(d: &str, img_dir: &HashMap<String, Vec<String>>) -> Option<(String
     cands.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     cands.into_iter().next().map(|(r, p)| (p, r))
 }
+/// Картинки рядом с файлом, который добавили отдельно, без папки. Берём только похожие на обложку: по имени, как у самого
+/// файла, или если картинок рядом не больше двух — иначе в «Загрузках» обложкой стало бы случайное фото.
+fn side_images(file: &str) -> Vec<Ent> {
+    let d = dirname(file); let own = stem(base(file)).to_lowercase(); let mut out = vec![];
+    let list = |dir: &str| -> (Vec<Ent>, Vec<String>) {
+        let (mut im, mut subs) = (vec![], vec![]);
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten().take(20_000) {
+            let n = e.file_name().to_string_lossy().to_string(); if n.starts_with('.') { continue; }
+            let Ok(ft) = e.file_type() else { continue }; let p = join(dir, &n);
+            if ft.is_dir() { if is_sub(&n) { subs.push(p); } } else if is_img(&n) { if let Ok(md) = e.metadata() { im.push(Ent { p, m: mtime_ms(&md), s: md.len(), vd: None }); } }
+        }
+        (im, subs)
+    };
+    let like = |p: &str| -> bool {
+        let b = stem(base(p)).to_lowercase();
+        !is_back(&b) && (["front", "перед", "лицев", "обложк"].iter().any(|w| b.contains(w)) || ["cover", "folder", "albumart", "album", "art"].iter().any(|w| b.starts_with(w)) || has_word(&b, "cover")) || b == own
+    };
+    let (here, subs) = list(&d); let few = here.len() <= 2;
+    out.extend(here.into_iter().filter(|x| few || like(&x.p)));
+    for s in subs { out.extend(list(&s).0); }
+    if is_cd_dir(base(&d)) { let (up, _) = list(&dirname(&d)); let few = up.len() <= 2; out.extend(up.into_iter().filter(|x| few || like(&x.p))); }
+    out
+}
 fn choose_cover(cov: &str, cov_type: Option<u32>, d: &str, img_dir: &HashMap<String, Vec<String>>) -> String {
     let f = pick_cover(d, img_dir); let e = if cov.is_empty() { 99.0 } else { emb_rank(cov_type.unwrap_or(0)) };
     if !cov.is_empty() && f.as_ref().map(|(_, r)| e <= *r).unwrap_or(true) { return cov.to_string(); }
@@ -795,6 +818,11 @@ impl Lib {
         }
         let audio: Vec<Ent> = all.iter().filter(|x| audio_codec(&ext_of(&x.p)).is_some() && !hid.contains(&x.p)).map(|x| Ent { p: x.p.clone(), m: x.m, s: x.s, vd: None }).chain(extra).collect();
         let mut imgs: Vec<Ent> = all.iter().filter(|x| is_img(base(&x.p))).map(|x| Ent { p: x.p.clone(), m: x.m, s: x.s, vd: None }).collect();
+        // 23.12 добавили файл, а не папку: обложка лежит рядом с ним
+        {
+            let mut have: HashSet<String> = imgs.iter().map(|x| x.p.clone()).collect();
+            for r in roots.iter().filter(|r| Path::new(r.as_str()).is_file()) { for e in side_images(r) { if have.insert(e.p.clone()) { imgs.push(e); } } }
+        }
         for (iso, it, vd, m) in extra_img {
             let safe: String = base(&it.rel).chars().map(|c| if c.is_alphanumeric() || ".- _".contains(c) { c } else { '_' }).collect();
             let f = cx.cov_dir.join(format!("iso-{}", fid(&iso))).join(format!("{}-{}", it.off, safe));
@@ -904,14 +932,14 @@ fn resolve_cue_file(dir: &str, name: &str, siblings: &[String]) -> Option<String
 fn thumb_of(src: &str, old: &Map<String, Value>, keep: &mut Map<String, Value>, cx: &mut Ctx) -> String {
     let Ok(md) = std::fs::metadata(src) else { return src.to_string() };
     let (m, s) = (mtime_ms(&md), md.len());
-    if let Some(o) = old.get(src) { if o["m"].as_f64() == Some(m) && o["s"].as_u64() == Some(s) { let t = o["t"].as_str().unwrap_or(src).to_string(); if t == src || Path::new(&t).exists() { keep.insert(src.into(), o.clone()); return t; } } }
+    if let Some(o) = old.get(src) { if o["m"].as_f64() == Some(m) && o["s"].as_u64() == Some(s) { let t = o["t"].as_str().unwrap_or(src).to_string(); if (t == src && (s <= 300 * 1024 || o["w"].as_u64() == Some(1))) || (t != src && Path::new(&t).exists()) { keep.insert(src.into(), o.clone()); return t; } } }
     let mut t = src.to_string();
     if s > 300 * 1024 {
         let out = cx.cov_dir.join(format!("t_{}.jpg", &sha1_hex(format!("{src}|{m}|{s}").as_bytes())[..20]));
         let _ = std::fs::create_dir_all(&cx.cov_dir);
         if out.exists() || (cx.thumb)(Path::new(src), &out) { t = out.to_string_lossy().to_string(); }
     }
-    keep.insert(src.into(), json!({ "m": m, "s": s, "t": t }));
+    keep.insert(src.into(), json!({ "m": m, "s": s, "t": t, "w": 1 }));   // w — уменьшить уже пробовали (до 23.12 на Windows не умели)
     t
 }
 
@@ -938,6 +966,25 @@ mod tests {
         assert_eq!(c.files.len(), 1); assert_eq!(c.files[0].name, "album.wav"); assert_eq!(c.files[0].tracks.len(), 2);
         assert!((c.files[0].tracks[1].start - (4.0 * 60.0 + 42.0 + 37.0 / 75.0)).abs() < 1e-9);
         assert_eq!(c.files[0].tracks[1].tags.get("TITLE").unwrap(), "Закрой за мной дверь");
+    }
+    #[test]
+    fn covers_near_single_file() {
+        let t = std::env::temp_dir().join(format!("pulse-side-{}", std::process::id())); let _ = std::fs::remove_dir_all(&t);
+        let al = t.join("Альбом"); let sc = al.join("Scans"); let many = t.join("Загрузки"); std::fs::create_dir_all(&sc).unwrap(); std::fs::create_dir_all(&many).unwrap();
+        for p in [al.join("01.flac"), al.join("Folder.jpg"), sc.join("front.png"), many.join("Песня.mp3"), many.join("Песня.jpg"), many.join("отпуск1.jpg"), many.join("отпуск2.jpg"), many.join("отпуск3.jpg")] { std::fs::write(p, b"x").unwrap(); }
+        let run = |f: PathBuf| -> String {
+            let mut l = Lib { v: json!({}) }; for k in ["cache", "thumbs", "isoc", "files", "covers", "vfs"] { l.v[k] = json!({}); } for k in ["roots", "hidden", "tracks"] { l.v[k] = json!([]); }
+            assert_eq!(l.add_roots(&[f.to_string_lossy().to_string()]), 1);
+            let mut pr = |_: usize, _: usize, _: &str| {}; let th = |_: &Path, _: &Path| false; let lg = |_: String| {};
+            l.scan(&mut Ctx { cov_dir: t.join("cov"), progress: &mut pr, thumb: &th, log: &lg });
+            let tr = l.v["tracks"].as_array().unwrap(); assert_eq!(tr.len(), 1);
+            let c = tr[0]["cover"].as_str().unwrap().trim_start_matches("pulsefile://c/").to_string(); base(l.v["covers"][c.as_str()].as_str().unwrap_or("")).to_string()
+        };
+        assert_eq!(run(al.join("01.flac")), "Folder.jpg");
+        assert_eq!(run(many.join("Песня.mp3")), "Песня.jpg", "чужие фото из «Загрузок» обложкой не становятся");
+        std::fs::remove_file(many.join("Песня.jpg")).unwrap();
+        assert_eq!(run(many.join("Песня.mp3")), "");
+        let _ = std::fs::remove_dir_all(&t);
     }
     #[test]
     fn covers_pick_front() {
