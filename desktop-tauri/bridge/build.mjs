@@ -23,6 +23,9 @@ swap("const crypto = require('crypto');", 'const crypto = PulseShims.crypto;', 1
 swap("const ys = require('./yastream');", 'const ys = { add: (o) => window.__PULSE_TAURI__.yaAdd(o) };', 1);
 swap('const url = ys.add(', 'const url = await ys.add(', 2);
 swap('module.exports = api;', 'return api;', 1);
+// 22.12 полная дата выхода альбома и даты плейлиста: Яндекс их присылает, а yandex.js брал только год
+swap("type: a.type || 'album', count: a.trackCount || 0,", "type: a.type || 'album', count: a.trackCount || 0, date: String(a.releaseDate || '').slice(0, 10),", 1);
+swap("title: p.title || 'Плейлист',", "title: p.title || 'Плейлист', made: String(p.created || '').slice(0, 10), upd: String(p.modified || '').slice(0, 10),", 1);
 if (/require\(/.test(y)) throw new Error('в yandex.js остался require()');
 
 const yandex = `// ---- yandex.js (выпущенный файл, Node-части заменены — см. build.mjs) ----
