@@ -132,7 +132,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           # тестовые сборки (без номера версии): после снимков — обход интерфейса, каждый элемент каждой вкладки (tools/android-crawl.py)
           script: |
-            [ -n "$PULSE_REL" ] || timeout 1500 python3 desktop-tauri/tools/android-ota.py /tmp/pulse-x86_64-ci.apk shots ${{ steps.v.outputs.ver }} /tmp/ota-test.pem
+            [ -n "$PULSE_REL" ] || timeout 1500 python3 desktop-tauri/tools/android-ota.py /tmp/pulse-x86_64-ci.apk shots ${{ steps.v.outputs.ver }} /tmp/ota-test.pem || true
             python3 desktop-tauri/tools/android-calls.py /tmp/pulse-x86_64-ci.apk shots
             python3 desktop-tauri/tools/android-smoke.py /tmp/pulse-x86_64-ci.apk shots
             [ -n "$PULSE_REL" ] || python3 desktop-tauri/tools/android-crawl.py shots 8

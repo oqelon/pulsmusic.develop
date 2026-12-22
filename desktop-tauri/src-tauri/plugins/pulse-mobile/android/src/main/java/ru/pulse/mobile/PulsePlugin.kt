@@ -177,6 +177,13 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         webView.settings.textZoom = 100
         // музыка в фоне: очередь треков ведёт интерфейс (JS) — пусть его процесс не считается «фоновым и неважным»,
         // когда экран выключен или открыто другое приложение (иначе Android может приостановить или выгрузить его)
+        // 22.12 ползунок прокрутки: страница занимает всё окно, поэтому Android рисует его сам — серый и толстый.
+        // Делаем вдвое тоньше и намного темнее (как в программе для компьютера, 00-base.css)
+        try {
+            val dp = activity.resources.displayMetrics.density
+            webView.scrollBarSize = (2 * dp).toInt().coerceAtLeast(2)
+            if (Build.VERSION.SDK_INT >= 29) webView.verticalScrollbarThumbDrawable = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF2C2C31.toInt()); cornerRadius = dp }
+        } catch (_: Throwable) {}
         try { webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) } catch (_: Throwable) {}
         val w = activity.window
         WindowCompat.setDecorFitsSystemWindows(w, false)

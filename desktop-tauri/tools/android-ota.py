@@ -9,7 +9,15 @@ APK, OUT, VER, KEY = sys.argv[1:5]; PKG = "ru.pulse.music"; ST = f"/data/data/{P
 os.makedirs(OUT, exist_ok=True); res = []; log = open(os.path.join(OUT, "ota.txt"), "w"); T0 = time.time()
 def say(*a): print(*a, flush=True); print(*a, file=log, flush=True)
 def ok(n, g, more=""): res.append(bool(g)); say(("ПРОЙДЕНО " if g else "ПРОВАЛ   ") + n, more, f"[{time.time() - T0:.0f} с]")
-def adb(*a, t=120): return subprocess.run(["adb", *a], capture_output=True, timeout=t).stdout.decode(errors="replace")
+def raw(*a, t=120):
+    try: return subprocess.run(["adb", *a], capture_output=True, timeout=t).stdout.decode(errors="replace")
+    except subprocess.TimeoutExpired: return ""
+def adb(*a, t=120):
+    # связь с эмулятором иногда пропадает (после adb root) — ждём её, иначе пустой ответ сойдёт за ошибку программы
+    x = raw(*a, t=t)
+    if not x and raw("get-state").strip() != "device":
+        say("  связь с эмулятором пропала — жду"); raw("reconnect", "offline"); raw("wait-for-device", t=90); time.sleep(3); x = raw(*a, t=t)
+    return x
 V = lambda k: ".".join(VER.split(".")[:2] + [str(int(VER.split(".")[2]) + k)])
 S = {"files": {}, "cut": None, "log": []}
 class H(http.server.BaseHTTPRequestHandler):
@@ -60,11 +68,13 @@ def tap(rx):
     return False
 def cur(): return (st().get("cur") or {})
 def media():
-    d = adb("shell", "dumpsys media_session; cat /proc/uptime"); up = float(d.strip().splitlines()[-1].split()[0]) * 1000; i = d.find("package=" + PKG)
+    d = adb("shell", "dumpsys media_session; cat /proc/uptime")
+    if not d.strip(): return (0, 0.0)
+    up = float(d.strip().splitlines()[-1].split()[0]) * 1000; i = d.find("package=" + PKG)
     m = re.search(r"state=PlaybackState \{state=(?:\w+\()?(\d+)\)?, position=(-?\d+).*?speed=([\d.]+), updated=(\d+)", d[i:] if i >= 0 else "")
     return (int(m[1]), (int(m[2]) + (up - int(m[4])) * float(m[3])) / 1000) if m else (0, 0.0)
 
-adb("root"); time.sleep(3); adb("wait-for-device"); adb("install", "-r", "-g", APK, t=300); adb("logcat", "-c")
+raw("root"); time.sleep(4); raw("wait-for-device"); until(lambda: raw("shell", "getprop sys.boot_completed").strip() == "1" and "uid=0" in raw("shell", "id"), 60); say("права:", raw("shell", "id")[:30].strip()); adb("install", "-r", "-g", APK, t=300); adb("logcat", "-c")
 # 1. связь рвётся каждые 400 КБ
 A = mk(V(1), "OTA-A"); put(V(1), A); S["cut"] = 400_000; say("пакет", len(A) // 1024, "КБ")
 start(); until(lambda: tap("Продолжить без входа"), 60); time.sleep(3); tap("^Настроить позже")
