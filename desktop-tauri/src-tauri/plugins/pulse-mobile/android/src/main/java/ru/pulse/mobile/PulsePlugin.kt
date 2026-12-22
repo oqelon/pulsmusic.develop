@@ -125,7 +125,8 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
                     "var v=await I('engine_create');await I('engine_open',{v:v,url:u,start:0});await I('engine_play',{v:v});await I('engine_neighbors',{v:v,cur:{url:u,id:'t1',meta:{}},next:null,prev:null,ahead:[],tok:null,q:null,st:''});" +
                     "ms.metadata=new MediaMetadata({title:'Звонки',artist:'Проверка',album:'',artwork:[]});window.pulse.mediaExtra({engine:true,id:'t1',hasNext:false});ms.playbackState='playing';ms.setPositionState({duration:600,position:0,playbackRate:1});" +
                     "var n=0;setInterval(async function(){var s=await I('engine_state',{v:v});window.__pt=JSON.stringify(s);n++;if(n%5===0)window.pulse.mediaExtra({liked:n%10===0})},2000)}catch(e){window.__pt='ERR '+e}})();return 'go'}catch(e){return 'ERR '+e}})()"
-                for (k in 0 until 200) webView.postDelayed({ webView.evaluateJavascript(js) { r -> android.util.Log.i("PulsePlugin", "проверка звонков: " + android.os.SystemClock.elapsedRealtime() + " " + r) } }, 8000L + k * 2000L)
+                val pz = java.io.File(activity.getExternalFilesDir(null), "pulse-test-pause")
+                for (k in 0 until 200) webView.postDelayed({ if (pz.exists()) { pz.delete(); PlaybackService.testPause() }; webView.evaluateJavascript(js) { r -> android.util.Log.i("PulsePlugin", "проверка звонков: " + android.os.SystemClock.elapsedRealtime() + " " + r) } }, 8000L + k * 2000L)
             }
         }
         // 14.12 проверка уведомлений в сборке (tools/android-smoke.py): --ez pulse_test_notify true — «Пульс» сворачивается и

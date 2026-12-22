@@ -149,6 +149,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
             Thread { try { Chat.call(c, "pb", body, 10000) } catch (e: Throwable) { android.util.Log.i("PulsePlayback", "подтверждение «играет» не ушло: $e") } }.start()
         }
         /** «Слушать здесь» на другом устройстве: пауза здесь (как кнопка «Пауза» в шторке) */
+        /** проверка в сборке (tools/android-calls.py): «Пауза» тем же путём, что из шторки, — через контроллер сессии */
+        fun testPause() { inst?.let { s -> s.main.post { s.session.controller.transportControls.pause() } } }
         fun remotePause() { val s = inst; if (s != null) s.main.post { s.userPause() } else if (last?.playing == true) PulsePlugin.instance?.sendMedia("pause") }
 
         fun stop(ctx: Context) {
@@ -211,6 +213,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
     /** человек нажал «Пауза» (шторка, наушники, часы) — после звонка музыка сама не включится */
     fun userPause() {
+        android.util.Log.i("PulsePlayback", "человек: пауза, ждали конца звонка: $resumeOnGain")
         resumeOnGain = false; lostInCall = false
         if (!sysPause("кнопка")) last?.let { refresh(it) }
     }

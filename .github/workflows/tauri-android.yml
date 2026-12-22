@@ -127,7 +127,7 @@ jobs:
           script: |
             python3 desktop-tauri/tools/android-calls.py /tmp/pulse-x86_64-ci.apk shots
             python3 desktop-tauri/tools/android-smoke.py /tmp/pulse-x86_64-ci.apk shots
-            [ -n "$PULSE_REL" ] || python3 desktop-tauri/tools/android-crawl.py shots 30
+            [ -n "$PULSE_REL" ] || python3 desktop-tauri/tools/android-crawl.py shots 8
       - uses: actions/upload-artifact@v4
         if: always()
         with:

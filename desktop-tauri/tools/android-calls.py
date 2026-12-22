@@ -111,7 +111,7 @@ def call(name, accept=True, talk=6, during=None, before=None, want=3, lock=False
 call('звонок с ответом, программа свёрнута')
 call('пропущенный звонок', accept=False)
 call('экран заблокирован, разговор 100 с', talk=100, lock=True)
-call('пауза человеком во время разговора', during=lambda: key('pause'), want=2)
+call('пауза человеком во время разговора', during=lambda: (adb('shell', 'touch', D + '/pulse-test-pause'), time.sleep(5)), want=2)
 key('play'); ok('кнопка «Играть» из шторки', wait(3, 8) is not None, st())
 call('пауза была до звонка', before=lambda: key('pause'), want=2)
 key('play'); wait(3, 8)
