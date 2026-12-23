@@ -14,7 +14,7 @@ jobs:
       - name: APK
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh run download 51385635210 -n pulse-android-0.80.258 -D /tmp/a && cp /tmp/a/*x86_64-unsigned.apk /tmp/u.apk
+          gh run download 51388531979 -n pulse-android-0.80.259 -D /tmp/a && cp /tmp/a/*x86_64-unsigned.apk /tmp/u.apk
           BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)"
           keytool -genkeypair -keystore /tmp/dbg.jks -storepass android -keypass android -alias d -keyalg RSA -keysize 2048 -validity 30 -dname CN=pulse-ci >/dev/null 2>&1
           "$BT/apksigner" sign --ks /tmp/dbg.jks --ks-pass pass:android --out /tmp/pulse.apk /tmp/u.apk
