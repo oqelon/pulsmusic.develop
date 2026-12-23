@@ -285,8 +285,14 @@
     setPz(1);
     if (!TW || !TV || !TV.getCurrentWebview) { P.setFit = function () {}; P.getFit = function () { return false; }; return; }
     var w = TW.getCurrentWindow(), wv = TV.getCurrentWebview();
+    // 24.12 свёрнутое окно Windows называет крошечный размер (вплоть до 0×0): масштаб ужимался до 0,2, и при разворачивании
+    // на миг появлялся уменьшенный «Пульс». Меньше наименьшего размера окна не бывает — такой размер пропускаем.
+    // С этой сборки масштаб ставит сама программа, вместе с размером окна (fit_set в lib.rs): кадра со старым масштабом нет
+    var native = false;
+    window.__pulseFit = function (z) { if (z > 0) { cur = z; setPz(z); } };   // зовёт программа, когда сменила масштаб
     var apply = function () {
       Promise.all([w.innerSize(), w.scaleFactor()]).then(function (r) {
+        if (native || r[0].width / r[1] < 400 || r[0].height / r[1] < 240) return;
         var z = P.fitZoom(r[0].width / r[1], r[0].height / r[1], on);
         if (Math.abs(z - cur) < 0.004) return;
         cur = z; setPz(z);
@@ -294,10 +300,11 @@
       }).catch(function () {});   // нет разрешения или окна — остаётся обычный масштаб
     };
     try { w.onResized(function () { clearTimeout(tm); tm = setTimeout(apply, 30); }); } catch (e) {}
+    var tell = function () { return window.__TAURI__.core.invoke('fit_set', { on: on }).then(function (z) { native = true; if (P.local) P.local.canCover = true; clearTimeout(tm); window.__pulseFit(z); }).catch(function () { native = false; }); };
     try { w.onScaleChanged(function () { apply(); }); } catch (e) {}
-    P.setFit = function (v) { on = !!v; try { localStorage.setItem('pulse.fit', on ? '1' : '0'); } catch (e) {} cur = -1; apply(); };
+    P.setFit = function (v) { on = !!v; try { localStorage.setItem('pulse.fit', on ? '1' : '0'); } catch (e) {} cur = -1; if (native) tell(); else apply(); };
     P.getFit = function () { return on; };
-    apply();
+    tell().then(apply);
   })();
   // как app:version в Electron — функция, возвращающая обещание (Program.jsx вызывает window.pulse.version())
   P.version = function () { return invoke('app_version').catch(function () { return { version: '0.38.0 (Tauri)' }; }); };
@@ -333,6 +340,8 @@
       // открыта «Запись CD» — файлы идут в список диска, а не в «Мою музыку»: окну передаём обычное событие drop
       // (страница сама вызовет cd.addFiles, пути возьмутся отсюда)
       // 23.12 окно записи теперь внутри «Пульс Studio» (.rc) — считается открытым, только если его видно на экране
+      // 24.12 открыто «Оформить альбом» — картинка становится обложкой, а не ищется как музыка
+      if (document.querySelector('.dc-b') && ps.some(function (p) { return /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(p); })) { var pic = ps.filter(function (p) { return /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(p); })[0]; invoke('local_pic_read', { path: pic }).then(function (b) { document.dispatchEvent(new CustomEvent('pulse-pic', { detail: b })); }, function (x) { document.dispatchEvent(new CustomEvent('pulse-pic', { detail: '', bubbles: false })); enote('local', 'картинка: ' + x); }); return; }
       var cdp = document.querySelector('.cd-page') || document.querySelector('.rc');
       if (cdp) { var cr = cdp.getBoundingClientRect(); if (cr.bottom < innerHeight * 0.25 || cr.top > innerHeight * 0.75) cdp = null; }
       if (cdp) {
@@ -358,6 +367,8 @@
     hide: function (ids) { return invoke('local_hide', { ids: [].concat(ids || []).map(String) }); },
     unhide: function () { return invoke('local_unhide'); },
     reveal: function (id) { return invoke('local_reveal', { id: String(id || '') }); },
+    coverSet: function (id, side, data, folder) { return invoke('local_cover_set', { id: String(id || ''), side: side === 'b' ? 'b' : 'f', data: String(data || ''), folder: !!folder }); },
+    coverReset: function (id, side) { return invoke('local_cover_reset', { id: String(id || ''), side: side === 'b' ? 'b' : 'f' }); },
     onChange: sub('changed'),
     onProgress: sub('progress'),
   };

@@ -48,6 +48,16 @@ jobs:
           $b = New-Object System.Drawing.Bitmap 1600, 1600; $r = New-Object Random 5; $g = [System.Drawing.Graphics]::FromImage($b)
           for ($i = 0; $i -lt 6000; $i++) { $c = [System.Drawing.Color]::FromArgb($r.Next(256), $r.Next(256), $r.Next(256)); $g.FillEllipse((New-Object System.Drawing.SolidBrush $c), $r.Next(1600), $r.Next(1600), 40, 40) }
           $b.Save("$a\folder.png", [System.Drawing.Imaging.ImageFormat]::Png); Get-ChildItem -Recurse $m | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+      - name: Сворачивание и разворачивание (прежняя сборка и эта)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/win-test-254/Pulse-Tauri-Test-Windows-Setup.exe" -OutFile "$env:RUNNER_TEMP\old.exe"
+          Start-Process "$env:RUNNER_TEMP\old.exe" -ArgumentList '/S' -Wait
+          $o = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Depth 2 -Filter pulse-tauri.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          Write-Host "прежняя: $o"
+          if ($o) { & pwsh -File desktop-tauri/tools/win-frames.ps1 -Exe $o -Label old }
+          & pwsh -File desktop-tauri/tools/win-frames.ps1 -Exe $env:PULSE_EXE -Label new
       - name: Проверка
         shell: pwsh
         run: |

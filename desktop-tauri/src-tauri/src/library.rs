@@ -920,11 +920,44 @@ fn meta_json(m: &Meta, cov_dir: &Path) -> Value {
 }
 fn fmt_of(m: &Value) -> Value { json!({ "codec": m["codec"], "sr": m["sr"].as_u64().unwrap_or(0), "bits": m["bits"].as_u64().unwrap_or(0), "ch": m["ch"].as_u64().unwrap_or(0), "kbps": m["kbps"].as_u64().unwrap_or(0), "vbr": m["vbr"].as_bool().unwrap_or(false) }) }
 
+fn album_key(t: &Value) -> String { format!("{}|{}", t["dir"].as_str().unwrap_or(""), t["albumTitle"].as_str().unwrap_or("")) }
+/// своя обложка поверх найденной; прежняя остаётся рядом (cover0, back0) — её показывает «Вернуть»
+fn own_dress(t: &mut Value, o: &Value) {
+    let url = |p: &Value| p.as_str().map(|p| json!(format!("pulsefile://c/{}", fid(p)))); let mut own = String::new();
+    if let (Some(big), Some(small)) = (url(&o["f"]["p"]), url(&o["f"]["t"])) { t["cover0"] = if t["coverBig"].is_string() { t["coverBig"].clone() } else { t["cover"].clone() }; t["cover"] = small; t["coverBig"] = big; own.push('f'); }
+    if let Some(b) = url(&o["b"]["p"]) { t["back0"] = t["coverBack"].clone(); t["coverBack"] = b; own.push('b'); }
+    t["own"] = json!(own);
+}
+/// картинка — в папку альбома: под именем, которое там уже есть (cover, folder, front / back), иначе cover или back
+fn folder_put(dir: &str, side: &str, data: &[u8], ext: &str) -> Result<(String, Vec<Vec<String>>), String> {
+    if dir.is_empty() || !Path::new(dir).is_dir() { return Err("в эту папку записать нельзя: альбом лежит внутри образа диска или папка недоступна".into()); }
+    let want: &[&str] = if side == "b" { &["back"] } else { &["cover", "folder", "front"] };
+    let mut have: Vec<String> = std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !ext_of(n).is_empty() && is_img(n) && want.contains(&stem(n).to_lowercase().as_str())).collect();
+    have.sort_by_key(|n| want.iter().position(|w| *w == stem(n).to_lowercase()));
+    let st = have.first().map(|n| stem(n)).unwrap_or_else(|| want[0].to_string());
+    let tmp = join(dir, &format!("{st}.pulse-tmp")); if let Err(e) = std::fs::write(&tmp, data) { let _ = std::fs::remove_file(&tmp); return Err(format!("в папку с музыкой записать не вышло: {e}")); }
+    let mut done: Vec<Vec<String>> = vec![]; let back = |done: &Vec<Vec<String>>| { for x in done { let _ = std::fs::rename(&x[1], &x[0]); } };
+    for n in have.iter().filter(|n| stem(n).to_lowercase() == st.to_lowercase()) {
+        let from = join(dir, n); let mut to = format!("{from}.old"); let mut i = 2; while Path::new(&to).exists() { to = format!("{from}.old{i}"); i += 1; }
+        if let Err(e) = std::fs::rename(&from, &to) { back(&done); let _ = std::fs::remove_file(&tmp); return Err(format!("прежняя обложка занята другой программой: {e}")); }
+        done.push(vec![from, to]);
+    }
+    let out = join(dir, &format!("{st}{ext}"));
+    if let Err(e) = std::fs::rename(&tmp, &out) { back(&done); let _ = std::fs::remove_file(&tmp); return Err(format!("в папку с музыкой записать не вышло: {e}")); }
+    Ok((out, done))
+}
+/// убрать из папки свою картинку и вернуть прежние имена. Файл с тех пор поменяли — не трогаем ничего
+fn folder_undo(e: &Value) {
+    let Some(w) = e["w"].as_str() else { return };
+    if Path::new(w).exists() { if std::fs::read(w).map(|d| sha1_hex(&d)).ok().as_deref() != e["h"].as_str() { return; } if std::fs::remove_file(w).is_err() { return; } }
+    for x in e["r"].as_array().into_iter().flatten() { if let (Some(from), Some(to)) = (x[0].as_str(), x[1].as_str()) { if Path::new(to).exists() && !Path::new(from).exists() { let _ = std::fs::rename(to, from); } } }
+}
+
 impl Lib {
     pub fn load(p: &Path) -> Lib {
         let v: Value = std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}));
         let mut l = Lib { v: if v.is_object() { v } else { json!({}) } };
-        for k in ["cache", "thumbs", "isoc", "files", "covers", "vfs", "imgs", "sides"] { if !l.v[k].is_object() { l.v[k] = json!({}); } }
+        for k in ["cache", "thumbs", "isoc", "files", "covers", "vfs", "imgs", "sides", "own"] { if !l.v[k].is_object() { l.v[k] = json!({}); } }
         for k in ["roots", "hidden", "tracks"] { if !l.v[k].is_array() { l.v[k] = json!([]); } }
         l.v["v"] = json!(1);
         l
@@ -942,7 +975,8 @@ impl Lib {
             let n = tracks.iter().filter(|t| { let d = t["dir"].as_str().unwrap_or(""); d == r || d.starts_with(&format!("{r}/")) || files.get(t["file"].as_str().unwrap_or("")).and_then(|x| x.as_str()) == Some(r.as_str()) }).count();
             json!({ "path": r, "name": if base(r).is_empty() { r.as_str() } else { base(r) }, "n": n })
         }).collect();
-        let ts: Vec<Value> = tracks.into_iter().map(|mut t| { if let Some(o) = t.as_object_mut() { let d = o.remove("dir").unwrap_or(Value::Null); o.insert("folder".into(), d); } t }).collect();
+        let own = self.v["own"].as_object().cloned().unwrap_or_default();
+        let ts: Vec<Value> = tracks.into_iter().map(|mut t| { if !own.is_empty() { if let Some(o) = own.get(&album_key(&t)) { own_dress(&mut t, o); } } if let Some(o) = t.as_object_mut() { let d = o.remove("dir").unwrap_or(Value::Null); o.insert("folder".into(), d); } t }).collect();
         json!({ "roots": roots, "tracks": ts, "scanning": scanning.map(|(d, t, n)| json!({ "done": d, "total": t, "name": n })), "hidden": self.v["hidden"].as_array().map(|a| a.len()).unwrap_or(0) })
     }
     /// добавить папки/файлы → сколько добавлено
@@ -972,6 +1006,36 @@ impl Lib {
         let tr: Vec<Value> = self.v["tracks"].as_array().cloned().unwrap_or_default().into_iter().filter(|t| !keys.contains(t["file"].as_str().unwrap_or(""))).collect();
         self.v["tracks"] = json!(tr);
         ps.len()
+    }
+    /// Своя обложка альбома (side: "f" — спереди, "b" — сзади). Картинка хранится в папке программы, обложка из файлов не трогается;
+    /// folder — положить её ещё и в папку с музыкой (прежний файл там получает окончание «.old»).
+    pub fn own_set(&mut self, id: &str, side: &str, data: &[u8], cov_dir: &Path, folder: bool, thumb: &dyn Fn(&Path, &Path) -> bool) -> Result<(), String> {
+        let side = if side == "b" { "b" } else { "f" };
+        let t = self.v["tracks"].as_array().and_then(|a| a.iter().find(|t| t["id"].as_str() == Some(id))).cloned().ok_or("альбом не найден")?;
+        let (key, dir) = (album_key(&t), t["dir"].as_str().unwrap_or("").to_string());
+        let ext = match art::sniff(data) { Some(art::Kind::Jpg) => ".jpg", Some(art::Kind::Png) => ".png", _ => return Err("подходит только JPEG или PNG".into()) };
+        let big = save_pic(data, ext, cov_dir); if big.is_empty() { return Err("не удалось сохранить картинку".into()); }
+        let mut small = big.clone();
+        if data.len() > 300 * 1024 { let o = cov_dir.join(format!("t_{}.jpg", &sha1_hex(data)[..20])); if o.exists() || thumb(Path::new(&big), &o) { small = o.to_string_lossy().to_string(); } }
+        let prev = self.v["own"][key.as_str()][side].clone();
+        if prev["w"].is_string() { folder_undo(&prev); }
+        let mut e = json!({ "p": big, "t": small });
+        let res = if folder { folder_put(&dir, side, data, ext).map(|(w, rn)| { e["w"] = json!(w); e["h"] = json!(sha1_hex(data)); e["r"] = json!(rn); }) } else { Ok(()) };
+        if !self.v["own"].is_object() { self.v["own"] = json!({}); }
+        if !self.v["own"][key.as_str()].is_object() { self.v["own"][key.as_str()] = json!({}); }
+        self.v["own"][key.as_str()][side] = e; res
+    }
+    /// вернуть обложку, которая была; true — менялось и что-то в папке с музыкой
+    pub fn own_reset(&mut self, id: &str, side: &str) -> bool {
+        let side = if side == "b" { "b" } else { "f" };
+        let Some(key) = self.v["tracks"].as_array().and_then(|a| a.iter().find(|t| t["id"].as_str() == Some(id))).map(album_key) else { return false };
+        let Some(o) = self.v["own"].as_object_mut() else { return false }; let Some(a) = o.get_mut(&key).and_then(|x| x.as_object_mut()) else { return false };
+        let e = a.remove(side).unwrap_or(Value::Null); if a.is_empty() { o.remove(&key); }
+        if e["w"].is_string() { folder_undo(&e); true } else { false }
+    }
+    /// файлы своих обложек — чтобы программа отдавала их окну
+    pub fn own_files(&self) -> Vec<String> {
+        let mut out = vec![]; for a in self.v["own"].as_object().into_iter().flatten() { for s in ["f", "b"] { for k in ["p", "t"] { if let Some(p) = a.1[s][k].as_str() { out.push(p.to_string()); } } } } out
     }
     pub fn path_of(&self, id: &str) -> Option<String> {
         let t = self.v["tracks"].as_array()?.iter().find(|t| t["id"].as_str() == Some(id))?.clone();
@@ -1230,6 +1294,35 @@ mod tests {
         assert_eq!(run(many.join("Песня.mp3")), "Песня.jpg", "чужие фото из «Загрузок» обложкой не становятся");
         std::fs::remove_file(many.join("Песня.jpg")).unwrap();
         assert_eq!(run(many.join("Песня.mp3")), "");
+        let _ = std::fs::remove_dir_all(&t);
+    }
+    #[test]
+    fn own_covers() {
+        let t = std::env::temp_dir().join(format!("pulse-own-{}", std::process::id())); let _ = std::fs::remove_dir_all(&t);
+        let al = t.join("m").join("Альбом"); std::fs::create_dir_all(&al).unwrap(); std::fs::write(al.join("01.flac"), b"x").unwrap(); std::fs::write(al.join("02.flac"), b"yy").unwrap();
+        let old = art::tests::jpg(500, 500, 400); std::fs::write(al.join("Folder.jpg"), &old).unwrap(); let cov = t.join("cov");
+        let mut l = Lib::load(&t.join("нет.json")); l.add_roots(&[al.to_string_lossy().to_string()]);
+        let mut pr = |_: usize, _: usize, _: &str| {}; let th = |_: &Path, _: &Path| false; let lg = |_: String| {};
+        l.scan(&mut Ctx { cov_dir: cov.clone(), progress: &mut pr, thumb: &th, log: &lg });
+        let id = l.v["tracks"][0]["id"].as_str().unwrap().to_string(); let was = l.list(None)["tracks"][0]["cover"].clone(); assert!(was.as_str().unwrap().starts_with("pulsefile://c/"));
+        let (new, new2) = (art::tests::jpg(600, 600, 700), art::tests::png(300, 300));
+        // только в «Пульсе»: папка не тронута, меняется у всех песен альбома
+        l.own_set(&id, "f", &new, &cov, false, &th).unwrap(); let v = l.list(None);
+        for i in 0..2 { assert_ne!(v["tracks"][i]["cover"], was); assert_eq!(v["tracks"][i]["cover0"], was); assert_eq!(v["tracks"][i]["own"], "f"); }
+        assert_eq!(std::fs::read(al.join("Folder.jpg")).unwrap(), old); assert_eq!(l.own_files().len(), 2); assert!(l.own_files().iter().all(|p| Path::new(p).exists()));
+        // и в папку: прежняя сохраняется рядом, у замены то же имя
+        l.own_set(&id, "f", &new2, &cov, true, &th).unwrap(); assert_eq!(std::fs::read(al.join("Folder.png")).unwrap(), new2); assert_eq!(std::fs::read(al.join("Folder.jpg.old")).unwrap(), old); assert!(!al.join("Folder.jpg").exists());
+        l.own_set(&id, "f", &new, &cov, true, &th).unwrap(); assert_eq!(std::fs::read(al.join("Folder.jpg")).unwrap(), new); assert_eq!(std::fs::read(al.join("Folder.jpg.old")).unwrap(), old); assert!(!al.join("Folder.png").exists());
+        l.own_set(&id, "b", &new2, &cov, true, &th).unwrap(); assert_eq!(std::fs::read(al.join("back.png")).unwrap(), new2); assert_eq!(l.list(None)["tracks"][1]["own"], "fb");
+        // пересмотр папок свою обложку не теряет
+        l.scan(&mut Ctx { cov_dir: cov.clone(), progress: &mut pr, thumb: &th, log: &lg }); assert_eq!(l.list(None)["tracks"][0]["own"], "fb");
+        // вернуть как было
+        assert!(l.own_reset(&id, "f")); assert!(l.own_reset(&id, "b")); assert_eq!(std::fs::read(al.join("Folder.jpg")).unwrap(), old); assert!(!al.join("Folder.jpg.old").exists() && !al.join("back.png").exists());
+        assert!(l.v["own"].as_object().unwrap().is_empty()); assert_eq!(std::fs::read_dir(&al).unwrap().count(), 3);
+        // не картинка и чужой номер
+        assert!(l.own_set(&id, "f", b"not a picture at all", &cov, false, &th).is_err()); assert!(l.own_set("loc:нет", "f", &new, &cov, false, &th).is_err());
+        // файл в папке с тех пор поменяли — не удаляем
+        l.own_set(&id, "f", &new, &cov, true, &th).unwrap(); std::fs::write(al.join("Folder.jpg"), b"changed by someone").unwrap(); l.own_reset(&id, "f"); assert_eq!(std::fs::read(al.join("Folder.jpg")).unwrap(), b"changed by someone"); assert!(al.join("Folder.jpg.old").exists());
         let _ = std::fs::remove_dir_all(&t);
     }
     #[test]

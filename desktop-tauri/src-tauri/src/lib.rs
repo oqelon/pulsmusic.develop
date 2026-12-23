@@ -370,15 +370,46 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(all(target_os = "windows", feature = "qa-cdp"))]
     let b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --remote-debugging-port=9222");
     let win = b.build().map_err(|e| e.to_string())?;
+    // 24.12 масштаб под окно ставится здесь же, вместе с новым размером: раньше его меняла страница, на пару кадров позже, —
+    // при разворачивании интерфейс успевал показаться в старом масштабе и «прыгал»
+    { let w2 = win.clone(); win.on_window_event(move |e| { match e {
+        tauri::WindowEvent::Resized(z) => { fit_apply(&w2, z.width as f64, z.height as f64, w2.scale_factor().unwrap_or(1.0)); }
+        tauri::WindowEvent::ScaleFactorChanged { scale_factor, new_inner_size, .. } => { fit_apply(&w2, new_inner_size.width as f64, new_inner_size.height as f64, *scale_factor); }
+        _ => {}
+    } }); }
     if max { let _ = win.maximize(); }
     // 0.63 сразу нужный масштаб, чтобы первый кадр не мигал обычным (мост дальше следит за размером окна сам; если масштаб
     // под окно выключен в настройках, мост вернёт 1)
-    if !max { let z = (w / 1280.0).min(h / 800.0).clamp(0.2, 6.0); let _ = win.set_zoom(z); }
+    if !max { let z = (w / 1280.0).min(h / 800.0).clamp(0.2, 6.0); FIT_Z.store((z * 1000.0).round() as u32, Ordering::SeqCst); let _ = win.set_zoom(z); }
     // закрытие — запомнить размер и место (как window.json в Electron-версии)
     // 0.63 вместе с главным окном закрывается и мини-плеер (иначе программа осталась бы жить в одном маленьком окне)
     { let w2 = win.clone(); let a2 = app.clone(); win.on_window_event(move |e| { if matches!(e, tauri::WindowEvent::CloseRequested { .. }) { win_save(&a2, &w2); if let Some(m) = a2.get_webview_window("mini") { let _ = m.close(); } } }); }
     Ok(())
 }
+
+/// 24.12 масштаб интерфейса под размер окна: столько же помещается, сколько в окно 1280×800. FIT_Z — последний, в тысячных
+#[cfg(desktop)] static FIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+#[cfg(desktop)] static FIT_Z: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// размер в логических точках → масштаб; None — свёрнутое окно (Windows называет размер вплоть до 0×0), ничего не менять
+#[cfg(desktop)]
+fn fit_zoom(w: f64, h: f64, on: bool) -> Option<f64> { if w < 400.0 || h < 240.0 { return None; } Some(if on { ((w / 1280.0).min(h / 800.0).clamp(0.2, 6.0) * 1000.0).round() / 1000.0 } else { 1.0 }) }
+#[cfg(desktop)]
+fn fit_apply(win: &tauri::WebviewWindow, w: f64, h: f64, sf: f64) -> f64 {
+    let last = FIT_Z.load(Ordering::SeqCst) as f64 / 1000.0;
+    let Some(z) = fit_zoom(w / sf, h / sf, FIT.load(Ordering::SeqCst)) else { return last };
+    if (z - last).abs() < 0.004 { return last; }
+    FIT_Z.store((z * 1000.0).round() as u32, Ordering::SeqCst); let _ = win.set_zoom(z); let _ = win.eval(format!("window.__pulseFit&&window.__pulseFit({z})")); z
+}
+/// страница сообщает, включён ли «Масштаб под размер окна»; в ответ — нынешний масштаб
+#[cfg(desktop)]
+#[tauri::command]
+fn fit_set(win: tauri::WebviewWindow, on: bool) -> f64 {
+    FIT.store(on, Ordering::SeqCst); FIT_Z.store(0, Ordering::SeqCst);
+    match (win.inner_size(), win.scale_factor()) { (Ok(z), Ok(sf)) => fit_apply(&win, z.width as f64, z.height as f64, sf), _ => 0.0 }
+}
+#[cfg(mobile)]
+#[tauri::command]
+fn fit_set(on: bool) -> Result<f64, String> { let _ = on; Err("на телефоне не нужно".into()) }
 
 /// 0.63 мини-плеер: маленькое окно поверх остальных (mini.html — пульт к главному окну, само ничего не играет).
 /// Без рамки, не в панели задач, у правого нижнего края экрана, на котором главное окно. Уже открыт — выходит вперёд.
@@ -595,6 +626,7 @@ fn lib_register(l: &library::Lib) {
         localfile::register(id, src);
     }
     for (id, p) in l.v["covers"].as_object().into_iter().flatten() { if let Some(p) = p.as_str() { localfile::register_cover(id, PathBuf::from(p)); } }
+    for p in l.own_files() { localfile::register_cover(&library::fid(&p), PathBuf::from(&p)); }
 }
 /// подпись содержимого папок (сколько файлов, их даты и размеры) — пересмотр, только если что-то изменилось
 fn lib_sig(roots: &[String]) -> u64 {
@@ -653,6 +685,17 @@ fn lib_start(app: &tauri::AppHandle) {
         }
     }).ok();
 }
+/// уменьшенная копия картинки в JPEG
+fn lib_thumb(src: &std::path::Path, dst: &std::path::Path) -> bool {
+    // «c_…» — полная обложка из формата, который окно не показывает (TIFF), остальное — маленькие копии для списков
+    let px: u32 = if dst.file_name().map(|n| n.to_string_lossy().starts_with("c_")).unwrap_or(false) { 1600 } else { 400 };
+    #[cfg(target_os = "macos")]
+    { std::process::Command::new("/usr/bin/sips").args(["-Z", &px.to_string(), "-s", "format", "jpeg", "-s", "formatOptions", "86"]).arg(src).arg("--out").arg(dst).output().map(|o| o.status.success() && dst.exists()).unwrap_or(false) }
+    #[cfg(windows)]
+    { win_thumb(src, dst, px) }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    { let _ = (src, dst, px); false }
+}
 fn lib_scan(app: &tauri::AppHandle) {
     {
         let Ok(mut g) = LIB.lock() else { return }; let Some(s) = g.as_mut() else { return };
@@ -669,16 +712,7 @@ fn lib_scan(app: &tauri::AppHandle) {
             if let Ok(mut g) = LIB.lock() { if let Some(s) = g.as_mut() { s.scanning = Some((d, t, n.to_string())); } }
             if last.elapsed().as_millis() >= 400 { last = std::time::Instant::now(); lib_emit(&a, "progress", serde_json::json!({ "done": d, "total": t, "name": n })); }
         };
-        let thumb = |src: &std::path::Path, dst: &std::path::Path| -> bool {
-            // «c_…» — полная обложка из формата, который окно не показывает (TIFF), остальное — маленькие копии для списков
-            let px: u32 = if dst.file_name().map(|n| n.to_string_lossy().starts_with("c_")).unwrap_or(false) { 1600 } else { 400 };
-            #[cfg(target_os = "macos")]
-            { std::process::Command::new("/usr/bin/sips").args(["-Z", &px.to_string(), "-s", "format", "jpeg", "-s", "formatOptions", "86"]).arg(src).arg("--out").arg(dst).output().map(|o| o.status.success() && dst.exists()).unwrap_or(false) }
-            #[cfg(windows)]
-            { win_thumb(src, dst, px) }
-            #[cfg(not(any(target_os = "macos", windows)))]
-            { let _ = (src, dst, px); false }
-        };
+        let thumb = |src: &std::path::Path, dst: &std::path::Path| lib_thumb(src, dst);
         let log = |m: String| eprintln!("[pulse] {m}");
         let mut cx = library::Ctx { cov_dir: cov, progress: &mut prog, thumb: &thumb, log: &log };
         lib.scan(&mut cx);
@@ -688,8 +722,8 @@ fn lib_scan(app: &tauri::AppHandle) {
             let mut g = LIB.lock().unwrap(); let s = g.as_mut().unwrap();
             // пока шёл просмотр, папки могли поменять (добавили/убрали) — берём новый список папок и смотрим ещё раз
             let changed_roots = s.lib.roots() != roots;
-            let (roots_now, hidden) = (s.lib.v["roots"].clone(), s.lib.v["hidden"].clone());
-            s.lib.v = lib.v; s.lib.v["roots"] = roots_now; s.lib.v["hidden"] = hidden; s.sig = sig;
+            let (roots_now, hidden, own) = (s.lib.v["roots"].clone(), s.lib.v["hidden"].clone(), s.lib.v["own"].clone());
+            s.lib.v = lib.v; s.lib.v["roots"] = roots_now; s.lib.v["hidden"] = hidden; s.lib.v["own"] = own; s.sig = sig;
             let _ = s.lib.save(&s.path);
             let ag = s.again || changed_roots; s.again = false;
             if !ag { s.busy = false; s.scanning = None; }
@@ -752,6 +786,30 @@ fn local_unhide(app: tauri::AppHandle) -> usize {
     let n = { let Ok(mut g) = LIB.lock() else { return 0 }; let Some(s) = g.as_mut() else { return 0 }; let n = s.lib.v["hidden"].as_array().map(|a| a.len()).unwrap_or(0); s.lib.v["hidden"] = serde_json::json!([]); let _ = s.lib.save(&s.path); n };
     if n > 0 { lib_bg_scan(&app); }
     n
+}
+/// 24.12 своя обложка альбома: data — картинка в base64, folder — положить её и в папку с музыкой
+#[tauri::command(async)]
+fn local_cover_set(app: tauri::AppHandle, id: String, side: String, data: String, folder: bool) -> Result<bool, String> {
+    let bytes = art::b64(data.as_bytes()); if bytes.len() > 40 << 20 { return Err("картинка слишком большая".into()); }
+    let res = { let mut g = LIB.lock().map_err(|_| "библиотека занята")?; let s = g.as_mut().ok_or("библиотека ещё не открыта")?; let cov = s.cov.clone(); let r = s.lib.own_set(&id, &side, &bytes, &cov, folder, &lib_thumb); lib_register(&s.lib); let _ = s.lib.save(&s.path); r };
+    lib_emit(&app, "changed", serde_json::json!(1)); if folder { lib_bg_scan(&app); }
+    res.map(|_| true)
+}
+#[tauri::command(async)]
+fn local_cover_reset(app: tauri::AppHandle, id: String, side: String) -> bool {
+    let f = { let Ok(mut g) = LIB.lock() else { return false }; let Some(s) = g.as_mut() else { return false }; let f = s.lib.own_reset(&id, &side); let _ = s.lib.save(&s.path); f };
+    lib_emit(&app, "changed", serde_json::json!(1)); if f { lib_bg_scan(&app); }
+    true
+}
+/// картинка, которую перетащили на альбом (Windows отдаёт окну только путь): сам файл в base64, и только если это картинка
+#[tauri::command(async)]
+fn local_pic_read(path: String) -> Result<String, String> {
+    let p = std::path::Path::new(&path); if std::fs::metadata(p).map(|m| !m.is_file() || m.len() > 40 << 20).unwrap_or(true) { return Err("файл не открылся".into()); }
+    let d = std::fs::read(p).map_err(|e| e.to_string())?; if art::sniff(&d).is_none() { return Err("это не картинка".into()); }
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut o = String::with_capacity(d.len() / 3 * 4 + 4);
+    for c in d.chunks(3) { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32; for i in 0..4 { o.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' }); } }
+    Ok(o)
 }
 #[tauri::command(async)]
 fn local_reveal(id: String) -> bool {
@@ -1086,7 +1144,7 @@ pub fn run() {
                 responder.respond(r);
             });
         })
-        .invoke_handler(tauri::generate_handler![live_go, live_ok, live_seen, appicon_get, appicon_set, mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_keep, ota_ok, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
+        .invoke_handler(tauri::generate_handler![fit_set, live_go, live_ok, live_seen, appicon_get, appicon_set, mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, local_cover_set, local_cover_reset, local_pic_read, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_keep, ota_ok, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
         .build(ctx)
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {
@@ -1103,6 +1161,8 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     #[test]
+    /// свёрнутое окно масштаб не меняет
+    #[cfg(desktop)] #[test] fn fit() { assert_eq!(super::fit_zoom(1280.0, 800.0, true), Some(1.0)); assert_eq!(super::fit_zoom(0.0, 0.0, true), None); assert_eq!(super::fit_zoom(160.0, 28.0, true), None); assert_eq!(super::fit_zoom(640.0, 600.0, true), Some(0.5)); assert_eq!(super::fit_zoom(640.0, 600.0, false), Some(1.0)); }
     fn picker_formats_are_indexed() {
         // всё, что можно выбрать в «Добавить файлы», медиатека правда разбирает
         for e in super::AUDIO_EXT { assert!(crate::library::audio_codec(e).is_some(), "{e}: выбрать можно, а в медиатеку не попадёт"); }
