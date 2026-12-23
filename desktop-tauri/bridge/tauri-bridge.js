@@ -615,6 +615,8 @@
   P.setAppIcon = function (id) {
     return (ANDROID ? invoke('plugin:pulse-mobile|appicon', { id: String(id) }) : invoke('appicon_set', { id: String(id) })).then(function (r) { return r || { ok: false }; }, function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; });
   };
+  // 23.12 «живая» тестовая сборка для компьютера (live.rs)
+  if (!ANDROID) P.live = { go: function () { return invoke('live_go').catch(function () { return null; }); }, ok: function () { return invoke('live_ok').catch(function () { return null; }); }, seen: function () { return invoke('live_seen').catch(function () {}); } };
   P.lastCrash = function () {
     var out = [];
     return invoke('last_crash').then(function (t) { if (t) out.push('Rust: ' + t); }, function () {}).then(function () {
