@@ -13,8 +13,9 @@ import android.util.Log
  * 23.12 значок программы на выбор. На экране телефона значок — это «вход» в программу; входов одиннадцать
  * (activity-alias, tools/android-icons.py), включён всегда ровно один. Обычный вход называется MainActivity — как
  * и раньше, поэтому у тех, кто значок не менял, ярлык на главном экране после обновления остаётся на месте.
- * Меняем, когда «Пульс» ушёл с экрана: на глазах лаунчер перерисовывался бы рывком. Окно и музыка не закрываются:
- * сама программа (PulseActivity) не выключается никогда.
+ * Меняем, когда «Пульс» ушёл с экрана: на глазах лаунчер перерисовывался бы рывком. Если окно открыли тем входом, который
+ * сейчас выключается, Android закрывает это окно (проверено на эмуляторе, tools/android-icon.py), поэтому во время музыки
+ * ждём: значок сменится, когда она стоит на паузе пять минут. Сама программа (PulseActivity) не выключается никогда.
  * Входы из выпущенных версий удалять нельзя: у выбравшего такой значок программа пропала бы с экрана.
  */
 object AppIcon {
@@ -30,6 +31,13 @@ object AppIcon {
     fun get(a: Activity): String = sp(a).getString("want", null)?.takeIf { it in IDS } ?: IDS.firstOrNull { on(a, it) } ?: "klassika"
     fun want(a: Activity, id: String): Boolean { if (id !in IDS || !has(a)) return false; sp(a).edit().putString("want", id).apply(); recents(a); return true }
 
+    private val h = android.os.Handler(android.os.Looper.getMainLooper())
+    /** открыто ли окно одним из выключаемых входов */
+    private fun closes(a: Activity, off: List<String>) = try {
+        val c = off.map { comp(a, it) }
+        (a.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).appTasks.any { it.taskInfo.baseIntent.component in c }
+    } catch (_: Throwable) { true }
+
     /** «Пульс» ушёл с экрана — включить выбранный вход и выключить прежний */
     fun apply(a: Activity) {
         val id = sp(a).getString("want", null)?.takeIf { it in IDS } ?: return
@@ -37,6 +45,7 @@ object AppIcon {
             if (!has(a)) return
             val off = IDS.filter { it != id && on(a, it) }
             if (on(a, id) && off.isEmpty()) return
+            if (closes(a, off) && PlaybackService.busy()) { h.removeCallbacksAndMessages(null); h.postDelayed({ if (!Notifier.foreground) apply(a) }, 30_000L); Log.i("PulsePlugin", "значок ждёт: играет музыка"); return }
             val pm = a.packageManager
             val e = PackageManager.COMPONENT_ENABLED_STATE_ENABLED; val d = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             if (Build.VERSION.SDK_INT >= 33) {

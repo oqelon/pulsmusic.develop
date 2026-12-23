@@ -151,6 +151,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
         /** «Слушать здесь» на другом устройстве: пауза здесь (как кнопка «Пауза» в шторке) */
         /** проверка в сборке (tools/android-calls.py): «Пауза» тем же путём, что из шторки, — через контроллер сессии */
         fun testPause() { inst?.let { s -> s.main.post { s.session.controller.transportControls.pause() } } }
+        /** 23.12 музыка играет или на паузе меньше пяти минут — «Пульс» сейчас закрывать нельзя (смена значка, AppIcon.kt) */
+        @Volatile private var playedAt = 0L
+        fun busy(): Boolean {
+            val a = last ?: return false
+            try { truth(a) } catch (_: Throwable) {}
+            val t = android.os.SystemClock.elapsedRealtime()
+            if (a.playing || playedAt == 0L) playedAt = t
+            return a.playing || t - playedAt < 5 * 60_000L
+        }
         fun remotePause() { val s = inst; if (s != null) s.main.post { s.userPause() } else if (last?.playing == true) PulsePlugin.instance?.sendMedia("pause") }
 
         fun stop(ctx: Context) {
