@@ -8,6 +8,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int hh, uint f);
   public struct R { public int L, T, Rt, B; }
   static byte[] Px(Bitmap b) { var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb); var a = new byte[d.Stride * b.Height]; Marshal.Copy(d.Scan0, a, 0, a.Length); b.UnlockBits(d); return a; }
   public static string Do(IntPtr h, int cmd, string name, int ms) {
@@ -24,9 +25,9 @@ public static class W {
 }
 '@
 [W]::SetProcessDPIAware() | Out-Null
-$p = Start-Process $Exe -PassThru; Start-Sleep 22; $p = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+$p = Start-Process $Exe -PassThru; Start-Sleep 22; $p = Get-Process -Id $p.Id -ErrorAction SilentlyContinue; Write-Host "FRM $Label окно: $($p.MainWindowTitle)"
 if (-not $p -or $p.MainWindowHandle -eq 0) { Write-Host "FRM $Label нет окна"; exit 0 }
-$h = $p.MainWindowHandle; [W]::SetForegroundWindow($h) | Out-Null
+$h = $p.MainWindowHandle; [W]::SetForegroundWindow($h) | Out-Null; [W]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null; Start-Sleep 1   # поверх окна самого раннера
 foreach ($k in 1..2) { [W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 2; Write-Host ([W]::Do($h, 9, "$Label-обычное-$k", 1200)); Start-Sleep 1 }
 Write-Host ([W]::Do($h, 3, "$Label-на-весь-экран", 1200)); Start-Sleep 1
 foreach ($k in 1..2) { [W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 2; Write-Host ([W]::Do($h, 9, "$Label-полное-$k", 1200)); Start-Sleep 1 }

@@ -52,9 +52,10 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/win-test-254/Pulse-Tauri-Test-Windows-Setup.exe" -OutFile "$env:RUNNER_TEMP\old.exe"
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v0.80.0/Pulse-Windows-Setup.exe" -OutFile "$env:RUNNER_TEMP\old.exe"
           Start-Process "$env:RUNNER_TEMP\old.exe" -ArgumentList '/S' -Wait
-          $o = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Depth 2 -Filter pulse-tauri.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          $o = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Depth 2 -Include pulse-tauri.exe, Пульс.exe, Pulse.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           Write-Host "прежняя: $o"
           if ($o) { & powershell -ExecutionPolicy Bypass -File desktop-tauri/tools/win-frames.ps1 -Exe $o -Label old }
           & powershell -ExecutionPolicy Bypass -File desktop-tauri/tools/win-frames.ps1 -Exe $env:PULSE_EXE -Label new
