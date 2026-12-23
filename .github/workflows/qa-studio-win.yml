@@ -56,8 +56,8 @@ jobs:
           Start-Process "$env:RUNNER_TEMP\old.exe" -ArgumentList '/S' -Wait
           $o = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Depth 2 -Filter pulse-tauri.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           Write-Host "прежняя: $o"
-          if ($o) { & pwsh -File desktop-tauri/tools/win-frames.ps1 -Exe $o -Label old }
-          & pwsh -File desktop-tauri/tools/win-frames.ps1 -Exe $env:PULSE_EXE -Label new
+          if ($o) { & powershell -ExecutionPolicy Bypass -File desktop-tauri/tools/win-frames.ps1 -Exe $o -Label old }
+          & powershell -ExecutionPolicy Bypass -File desktop-tauri/tools/win-frames.ps1 -Exe $env:PULSE_EXE -Label new
       - name: Проверка
         shell: pwsh
         run: |
