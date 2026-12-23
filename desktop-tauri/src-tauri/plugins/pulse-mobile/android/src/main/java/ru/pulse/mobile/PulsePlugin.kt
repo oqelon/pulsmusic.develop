@@ -51,6 +51,9 @@ class MediaArgs {
 class BarsArgs { var dark: Boolean = true }
 
 @InvokeArg
+class IconArgs { var id: String = "" }
+
+@InvokeArg
 class InstallArgs { var path: String = "" }
 
 /** вход в аккаунт «Пульса» для уведомлений: пусто (session = "") — вышли из аккаунта */
@@ -200,8 +203,11 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) fastScreen()
             // уведомления о сообщениях, заявках и обновлениях — только когда «Пульс» не на экране
             if (e == androidx.lifecycle.Lifecycle.Event.ON_START) Notifier.foreground = true
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) Notifier.foreground = false
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { Notifier.foreground = false; if (!activity.isChangingConfigurations) AppIcon.apply(activity) }
         })
+        // проверка в сборке (tools/android-icon.py): --es pulse_test_icon st-vinil — то же, что выбор в настройках
+        activity.intent?.getStringExtra("pulse_test_icon")?.let { AppIcon.want(activity, it) }
+        AppIcon.recents(activity)
         Notifier.foreground = true
         Notifier.channels(activity.applicationContext)
         UpdateJob.schedule(activity.applicationContext)
@@ -373,6 +379,16 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         try { Vault.update(activity) { it.put("devName", dn) } } catch (_: Throwable) {}
         o.put("hz", lastHz)
         o.put("night", (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+        invoke.resolve(o)
+    }
+
+    /** 23.12 значок программы: пустой id — какой выбран; ok = false — эта сборка менять значок не умеет */
+    @Command
+    fun appicon(invoke: Invoke) {
+        val a = invoke.parseArgs(IconArgs::class.java)
+        val o = JSObject()
+        o.put("ok", if (a.id.isEmpty()) AppIcon.has(activity) else AppIcon.want(activity, a.id))
+        o.put("id", AppIcon.get(activity))
         invoke.resolve(o)
     }
 

@@ -68,7 +68,7 @@ object Notifier {
 
     /** открыть «Пульс» и передать интерфейсу, куда перейти */
     fun openIntent(ctx: Context, req: Int, what: JSONObject): PendingIntent {
-        val i = (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent()).apply {
+        val i = (AppIcon.open(ctx) ?: Intent()).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(EXTRA_OPEN, what.toString())
         }

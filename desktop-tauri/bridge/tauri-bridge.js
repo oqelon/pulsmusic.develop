@@ -608,6 +608,13 @@
   P.deviceName = function () {
     return (ANDROID ? invoke('plugin:pulse-mobile|state').then(function (s) { return (s && s.devName) || ''; }) : invoke('device_name')).then(function (n) { return String(n || ''); }, function () { return ''; });
   };
+  // 23.12 значок программы: какой выбран ('' — эта сборка менять не умеет) и выбор. Android — плагин, компьютеры — Rust
+  P.appIcon = function () {
+    return (ANDROID ? invoke('plugin:pulse-mobile|appicon', { id: '' }).then(function (r) { return r && r.ok ? r.id : ''; }) : invoke('appicon_get')).then(function (x) { return String(x || ''); }, function () { return ''; });
+  };
+  P.setAppIcon = function (id) {
+    return (ANDROID ? invoke('plugin:pulse-mobile|appicon', { id: String(id) }) : invoke('appicon_set', { id: String(id) })).then(function (r) { return r || { ok: false }; }, function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; });
+  };
   P.lastCrash = function () {
     var out = [];
     return invoke('last_crash').then(function (t) { if (t) out.push('Rust: ' + t); }, function () {}).then(function () {

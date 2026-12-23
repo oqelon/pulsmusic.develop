@@ -312,7 +312,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             })
             setRatingType(RatingCompat.RATING_HEART)
             // нажатие на плеер в шторке / на экране блокировки / в острове оболочки — открыть «Пульс»
-            packageManager.getLaunchIntentForPackage(packageName)?.let {
+            AppIcon.open(this@PlaybackService)?.let {
                 setSessionActivity(PendingIntent.getActivity(this@PlaybackService, 2, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }
             // активной сессия становится с первым треком (refresh), а не при подключении плеера оболочки —
@@ -429,7 +429,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         PendingIntent.getService(this, code, Intent(this, PlaybackService::class.java).setAction(action).putExtra("k", KEY), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun notification(a: MediaArgs): Notification {
-        val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
+        val open = AppIcon.open(this)?.let {
             PendingIntent.getActivity(this, 1, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         return NotificationCompat.Builder(this, CH)

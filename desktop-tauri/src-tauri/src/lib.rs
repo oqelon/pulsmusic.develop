@@ -12,6 +12,8 @@
 // «Пульс» на Electron, его настройки, лайки и токен она не видит и не трогает.
 
 mod apewv;
+#[cfg(desktop)]
+mod appicon;
 mod art;
 mod cd;
 mod dsd;
@@ -822,6 +824,15 @@ fn eng() -> Result<&'static engine::Engine, String> { engine::get().ok_or_else(|
 }
 /// 21.12 имя этого компьютера для «играет на другом устройстве»: Windows — имя компьютера (как в «Параметры → Система»),
 /// macOS — «Имя компьютера» из «Общего доступа» (например «MacBook Pro — Иван»), Linux — имя узла
+// 23.12 значок программы на выбор: на Android его меняет плагин (pulse-mobile, команда appicon)
+#[cfg(desktop)]
+#[tauri::command(async)] fn appicon_get(app: tauri::AppHandle) -> String { appicon::get(&data_dir(&app)) }
+#[cfg(desktop)]
+#[tauri::command(async)] fn appicon_set(app: tauri::AppHandle, id: String) -> Result<serde_json::Value, String> { let d = data_dir(&app); appicon::set(&app, &d, &id) }
+#[cfg(mobile)]
+#[tauri::command] fn appicon_get() -> String { String::new() }
+#[cfg(mobile)]
+#[tauri::command] fn appicon_set(id: String) -> Result<serde_json::Value, String> { let _ = id; Err("на телефоне значок меняет плагин".into()) }
 #[tauri::command] fn device_name() -> String {
     #[cfg(target_os = "macos")] {
         if let Ok(o) = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output() {
@@ -997,6 +1008,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init());
+    #[cfg(desktop)]
+    let b = b.on_page_load(|w, p| { if matches!(p.event(), tauri::webview::PageLoadEvent::Started) { if let Some(x) = w.app_handle().get_webview_window(w.label()) { appicon::window(&x, &data_dir(w.app_handle())); } } });
     // Android: музыка в фоне, плеер в шторке, отступы экрана, установка обновления (plugins/pulse-mobile)
     #[cfg(target_os = "android")]
     let b = b.plugin(tauri_plugin_pulse_mobile::init());
@@ -1023,6 +1036,8 @@ pub fn run() {
             std::thread::Builder::new().name("pulse-migrate".into()).spawn(move || { migrate::auto(&h); lib_start(&h); if RELEASE { migrate::remove_electron(&h); } }).ok();
             // этап 6.3: временные файлы прошлой записи CD, Discord, «Сейчас онлайн», батарея
             cd::cleanup_all();
+            #[cfg(desktop)]
+            appicon::start(app.handle().clone(), data_dir(app.handle()));
             #[cfg(desktop)]
             extras::discord_start(app.handle().clone(), SOCIAL_URL);
             extras::online_start(data_dir(app.handle()), migrate::electron_dir());
@@ -1052,7 +1067,7 @@ pub fn run() {
                 responder.respond(r);
             });
         })
-        .invoke_handler(tauri::generate_handler![mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_keep, ota_ok, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
+        .invoke_handler(tauri::generate_handler![appicon_get, appicon_set, mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_keep, ota_ok, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
         .build(ctx)
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {

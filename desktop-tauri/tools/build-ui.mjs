@@ -33,6 +33,7 @@ if (existsSync(path.join(src, 'src/assets/retro'))) cpSync(path.join(src, 'src/a
 // 23.12 «Журналы» Studio: картинки номеров (dist/mag/)
 if (existsSync(path.join(src, 'src/assets/mag'))) cpSync(path.join(src, 'src/assets/mag'), path.join(out, 'dist/mag'), { recursive: true });
 if (existsSync(path.join(src, 'src/assets/shelf'))) cpSync(path.join(src, 'src/assets/shelf'), path.join(out, 'dist/shelf'), { recursive: true });   // «Полка»: фактура картона
+if (existsSync(path.join(src, 'src/assets/appicon'))) cpSync(path.join(src, 'src/assets/appicon'), path.join(out, 'dist/appicon'), { recursive: true });   // 23.12 плитки выбора значка
 // 20.12 шрифт Medeo Sans встроен в app.css; лицензия SIL OFL 1.1 едет рядом с ним
 if (existsSync(path.join(src, 'src/assets/medeo-OFL.txt'))) copyFileSync(path.join(src, 'src/assets/medeo-OFL.txt'), path.join(out, 'dist/fonts-OFL.txt'));
 const V = path.join(src, 'src/vendor/three-r128/');
