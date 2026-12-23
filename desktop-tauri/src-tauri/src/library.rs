@@ -1112,7 +1112,7 @@ impl Lib {
                     let s = t.start; let e = f.tracks.get(i + 1).map(|n| n.start).unwrap_or(0.0); let dur = (if e > 0.0 { e } else { mdur }) - s;
                     let tt = |k: &str| t.tags.get(k).map(|s| s.as_str()).unwrap_or("");
                     out.push(json!({ "id": format!("loc:{k}-{}", t.n), "title": if tt("TITLE").is_empty() { format!("Трек {}", t.n) } else { tt("TITLE").to_string() }, "artist": or(tt("PERFORMER"), &album_artist), "albumArtist": album_artist, "albumTitle": album_title, "dir": dir, "n": t.n, "disc": disc,
-                        "year": year(or(g("DATE"), tag(&ft, "DATE"))), "genre": or(g("GENRE"), tag(&ft, "GENRE")), "dur": dur.max(0.0), "cover": cov, "coverBack": back, "weak": weak, "file": k, "s": s, "e": e, "cue": true, "fmt": fmt_of(m), "size": cache.get(&p).and_then(|c| c["s"].as_u64()).unwrap_or(0),
+                        "year": year(or(g("DATE"), tag(&ft, "DATE"))), "genre": or(g("GENRE"), tag(&ft, "GENRE")), "dur": dur.max(0.0), "cover": cov, "coverBack": back, "weak": weak, "file": k, "s": s, "e": e, "cue": true, "fmt": fmt_of(m), "m": cache.get(&p).and_then(|c| c["m"].as_f64()).unwrap_or(0.0), "size": cache.get(&p).and_then(|c| c["s"].as_u64()).unwrap_or(0),
                         "extra": { "label": or(or(g("LABEL"), tag(&ft, "LABEL")), tag(&ft, "ORGANIZATION")), "catalog": or(or(g("CATALOG"), g("CATALOGNUMBER")), tag(&ft, "CATALOGNUMBER")), "comment": or(g("COMMENT"), tag(&ft, "COMMENT")), "cueName": if *embedded { String::new() } else { base(src).to_string() }, "fileName": file_name } }));
                 }
             }
@@ -1128,7 +1128,7 @@ impl Lib {
             let (c, weak, b) = pick(&m, &x.p, &d, &album, or(or(tag(&t, "ALBUMARTIST"), tag(&t, "ARTIST")), &artist)); let (cov, back) = (cov_id(&c, &mut covers), cov_id(&b, &mut covers));
             let disc = { let n = num(tag(&t, "DISCNUMBER")); if n > 0 { n } else { 1 } };
             out.push(json!({ "id": format!("loc:{k}"), "title": title, "artist": artist, "albumArtist": or(or(tag(&t, "ALBUMARTIST"), tag(&t, "ARTIST")), &artist), "albumTitle": album, "dir": d, "n": num(tag(&t, "TRACKNUMBER")), "disc": disc,
-                "year": year(or(tag(&t, "DATE"), tag(&t, "YEAR"))), "genre": tag(&t, "GENRE"), "dur": m["dur"].as_f64().unwrap_or(0.0), "cover": cov, "coverBack": back, "weak": weak || tag(&t, "ALBUM").is_empty() && cov.is_empty(), "file": k, "s": 0, "e": 0, "cue": false, "fmt": fmt_of(&m), "size": x.s,
+                "year": year(or(tag(&t, "DATE"), tag(&t, "YEAR"))), "genre": tag(&t, "GENRE"), "dur": m["dur"].as_f64().unwrap_or(0.0), "cover": cov, "coverBack": back, "weak": weak || tag(&t, "ALBUM").is_empty() && cov.is_empty(), "file": k, "s": 0, "e": 0, "cue": false, "fmt": fmt_of(&m), "m": x.m, "size": x.s,
                 "extra": { "label": or(tag(&t, "LABEL"), tag(&t, "ORGANIZATION")), "catalog": tag(&t, "CATALOGNUMBER"), "comment": tag(&t, "COMMENT"), "fileName": base(fname) } }));
         }
         // у трека нет своей обложки, а у соседей по альбому (та же папка или соседний CD, тот же ALBUM в тегах) есть — берём её
