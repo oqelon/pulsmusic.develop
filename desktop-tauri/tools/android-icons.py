@@ -12,7 +12,10 @@ p = main + '/AndroidManifest.xml'; m = open(p, encoding='utf-8').read()
 a = re.search(r'<activity\b[^>]*android:name="\.MainActivity".*?</activity>', m, re.S); assert a, 'нет MainActivity'
 act = a.group(0)
 fl = [f for f in re.findall(r'\s*<intent-filter\b.*?</intent-filter>', act, re.S) if 'android.intent.action.MAIN' in f]; assert len(fl) == 1, fl
-new = act.replace(fl[0], '').replace('".MainActivity"', '".PulseActivity"')
+# relinquishTaskIdentity: без него окно, открытое значком, навсегда записано на этот значок, и Android закрывает окно, когда
+# значок меняют (AppIcon.own)
+new = act.replace(fl[0], '').replace('android:name=".MainActivity"', 'android:name=".PulseActivity"\n            android:relinquishTaskIdentity="true"')
+assert 'relinquishTaskIdentity' in new
 def alias(name, icon, on, rnd):
     return f'''
         <activity-alias
