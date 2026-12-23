@@ -1,10 +1,12 @@
 # Быстрая проверка смены значка на эмуляторе по уже собранному APK (без пересборки): tools/android-icon-probe.py
 name: Android — проверка значка
 on:
-  workflow_dispatch:
-    inputs:
-      tag: { description: 'релиз android-test-N', required: true }
-      script: { description: 'сценарий в desktop-tauri/tools', required: true, default: 'android-icon-probe.py' }
+  push:
+    branches: [tauri-migration]
+    paths: ['.github/workflows/android-icon-probe.yml']
+env:
+  TAG: android-test-155
+  SCRIPT: android-icon-probe.py
 permissions: { contents: read }
 jobs:
   probe:
@@ -15,7 +17,7 @@ jobs:
       - name: APK
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release download "${{ inputs.tag }}" -p '*x86_64-unsigned.apk' -O /tmp/u.apk
+          gh release download "$TAG" -p '*x86_64-unsigned.apk' -O /tmp/u.apk
           BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)"
           keytool -genkeypair -keystore /tmp/dbg.jks -storepass android -keypass android -alias d -keyalg RSA -keysize 2048 -validity 30 -dname CN=pulse-ci >/dev/null 2>&1
           "$BT/apksigner" sign --ks /tmp/dbg.jks --ks-pass pass:android --out /tmp/pulse.apk /tmp/u.apk
@@ -29,4 +31,4 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 desktop-tauri/tools/${{ inputs.script }} /tmp/pulse.apk shots
+          script: python3 desktop-tauri/tools/$SCRIPT /tmp/pulse.apk shots
