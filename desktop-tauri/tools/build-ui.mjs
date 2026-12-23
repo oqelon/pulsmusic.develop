@@ -40,6 +40,9 @@ const V = path.join(src, 'src/vendor/three-r128/');
 const vendor = ['three.min.js', 'CopyShader.js', 'LuminosityHighPassShader.js', 'EffectComposer.js', 'ShaderPass.js', 'RenderPass.js', 'UnrealBloomPass.js', 'RoomEnvironment.js', 'RoundedBoxGeometry.js'].map((f) => readFileSync(V + f, 'utf8')).join('\n;\n');
 const own = await transform(readFileSync(path.join(src, 'src/features/achievements/ach3d.js'), 'utf8'), { minify: true, target: ['chrome120', 'safari15'] });
 writeFileSync(path.join(out, 'dist/ach3d.js'), '/* three.js r128 — MIT License, (c) 2010-2021 three.js authors */\n' + vendor + '\n;\n' + own.code);
+// 23.12 полка Studio: 3D-альбом в руках (dist/shelf3d.js)
+const s3 = await transform(readFileSync(path.join(src, 'src/features/shelf/gl3d.js'), 'utf8'), { minify: true, target: ['chrome120', 'safari15'] });
+writeFileSync(path.join(out, 'dist/shelf3d.js'), '/* three.js r128 — MIT License, (c) 2010-2021 three.js authors */\n' + readFileSync(V + 'three.min.js', 'utf8') + '\n;\n' + s3.code);
 const zip = path.join(here, '..', 'app-dist.zip');
 rmSync(zip, { force: true });
 execFileSync('zip', ['-qr', '-X', zip, 'dist'], { cwd: out });
