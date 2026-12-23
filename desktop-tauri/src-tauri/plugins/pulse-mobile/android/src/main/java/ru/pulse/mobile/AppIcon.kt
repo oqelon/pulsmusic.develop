@@ -14,8 +14,8 @@ import android.util.Log
  * (activity-alias, tools/android-icons.py), включён всегда ровно один. Обычный вход называется MainActivity — как
  * и раньше, поэтому у тех, кто значок не менял, ярлык на главном экране после обновления остаётся на месте.
  * Меняем, когда «Пульс» ушёл с экрана: на глазах лаунчер перерисовывался бы рывком. Если окно открыли тем входом, который
- * сейчас выключается, Android закрывает это окно (проверено на эмуляторе, tools/android-icon.py), поэтому во время музыки
- * ждём: значок сменится, когда она стоит на паузе пять минут. Сама программа (PulseActivity) не выключается никогда.
+ * сейчас выключается, Android закрывает это окно (проверено на эмуляторе, tools/android-icon.py) — от этого own(). Если на
+ * какой-то оболочке own() не помог, во время музыки ждём: значок сменится после пяти минут паузы. Сама программа (PulseActivity) не выключается никогда.
  * Входы из выпущенных версий удалять нельзя: у выбравшего такой значок программа пропала бы с экрана.
  */
 object AppIcon {
@@ -29,8 +29,14 @@ object AppIcon {
     }
     fun has(a: Activity) = try { a.packageManager.getActivityInfo(comp(a, "st-klavisha"), PackageManager.MATCH_DISABLED_COMPONENTS); true } catch (_: Throwable) { false }
     fun get(a: Activity): String = sp(a).getString("want", null)?.takeIf { it in IDS } ?: IDS.firstOrNull { on(a, it) } ?: "klassika"
-    fun want(a: Activity, id: String): Boolean { if (id !in IDS || !has(a)) return false; sp(a).edit().putString("want", id).apply(); recents(a); return true }
+    fun want(a: Activity, id: String): Boolean { if (id !in IDS || !has(a)) return false; sp(a).edit().putString("want", id).apply(); recents(a); own(a); return true }
 
+    /** Android помнит, каким входом открыто окно, и закрывает его секунд через десять после выключения этого входа — даже если
+     *  в «Пульс» уже вернулись. Поэтому открываем окно «само из себя»: оно остаётся тем же, но записано уже на себя, а не на вход */
+    private fun own(a: Activity) {
+        try { a.startActivity(Intent(Intent.ACTION_MAIN).setClass(a, a.javaClass).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+        catch (x: Throwable) { Log.w("PulsePlugin", "окно не переписано на себя", x) }
+    }
     private val h = android.os.Handler(android.os.Looper.getMainLooper())
     /** открыто ли окно одним из выключаемых входов */
     private fun closes(a: Activity, off: List<String>) = try {

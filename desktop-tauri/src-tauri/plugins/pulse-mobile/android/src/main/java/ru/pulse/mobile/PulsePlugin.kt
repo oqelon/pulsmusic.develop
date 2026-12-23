@@ -206,7 +206,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { Notifier.foreground = false; if (!activity.isChangingConfigurations) AppIcon.apply(activity) }
         })
         // проверка в сборке (tools/android-icon.py): --es pulse_test_icon st-vinil — то же, что выбор в настройках
-        activity.intent?.getStringExtra("pulse_test_icon")?.let { AppIcon.want(activity, it) }
+        activity.intent?.getStringExtra("pulse_test_icon")?.let { id -> webView.postDelayed({ android.util.Log.i("PulsePlugin", "выбор значка: " + AppIcon.want(activity, id)) }, 9000) }
         AppIcon.recents(activity)
         Notifier.foreground = true
         Notifier.channels(activity.applicationContext)
