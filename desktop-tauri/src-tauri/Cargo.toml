@@ -60,7 +60,7 @@ jni = "0.21"
 
 [target.'cfg(windows)'.dependencies]
 # 23.12 уменьшенные копии обложек своей музыки (на Mac — системный sips)
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_SystemInformation", "Win32_System_Power"] }
 
 [features]

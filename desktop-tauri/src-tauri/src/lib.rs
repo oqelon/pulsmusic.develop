@@ -12,6 +12,7 @@
 // «Пульс» на Electron, его настройки, лайки и токен она не видит и не трогает.
 
 mod apewv;
+mod art;
 mod cd;
 mod dsd;
 mod engine;
@@ -48,9 +49,10 @@ use tauri_plugin_dialog::DialogExt;
 pub const RELEASE: bool = option_env!("PULSE_RELEASE").is_some();
 const KEY_USER: &str = "yandex-token";
 const CHUNK: u64 = 4 * 1024 * 1024;
+// 23.12 mp4 вернулся: медиатека теперь его разбирает (и отличает музыку от клипов).
 // 0.44.1 ровно то, что разбирает медиатека (library::audio_codec): раньше тут были mp4, alac и caf — выбрать их было
 // можно, но в «Мою музыку» они не попадали (а CAF на Windows не играет вовсе)
-const AUDIO_EXT: &[&str] = &["flac", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "webm", "weba", "wav", "aif", "aiff", "aifc", "wv", "ape", "dsf", "dff"];
+const AUDIO_EXT: &[&str] = &["flac", "mp3", "m4a", "m4b", "mp4", "aac", "ogg", "oga", "opus", "webm", "weba", "wav", "aif", "aiff", "aifc", "wv", "ape", "dsf", "dff"];
 
 static PICK_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -600,12 +602,12 @@ fn lib_sig(roots: &[String]) -> u64 {
 /// Windows: уменьшенная копия обложки (на Mac это делает sips). Метка .try — на случай битой картинки: если программа на ней
 /// закрылась, второй раз её не трогаем
 #[cfg(windows)]
-fn win_thumb(src: &std::path::Path, dst: &std::path::Path) -> bool {
+fn win_thumb(src: &std::path::Path, dst: &std::path::Path, px: u32) -> bool {
     let mark = dst.with_extension("try"); if mark.exists() { return false; }
     let _ = std::fs::write(&mark, b"");
     let ok = (|| -> Option<()> {
         let img = image::ImageReader::open(src).ok()?.with_guessed_format().ok()?.decode().ok()?;
-        let small = img.thumbnail(400, 400).to_rgb8(); let mut buf: Vec<u8> = Vec::new();
+        let small = img.thumbnail(px, px).to_rgb8(); let mut buf: Vec<u8> = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 86).encode_image(&small).ok()?;
         std::fs::write(dst, buf).ok()
     })().is_some();
@@ -664,12 +666,14 @@ fn lib_scan(app: &tauri::AppHandle) {
             if last.elapsed().as_millis() >= 400 { last = std::time::Instant::now(); lib_emit(&a, "progress", serde_json::json!({ "done": d, "total": t, "name": n })); }
         };
         let thumb = |src: &std::path::Path, dst: &std::path::Path| -> bool {
+            // «c_…» — полная обложка из формата, который окно не показывает (TIFF), остальное — маленькие копии для списков
+            let px: u32 = if dst.file_name().map(|n| n.to_string_lossy().starts_with("c_")).unwrap_or(false) { 1600 } else { 400 };
             #[cfg(target_os = "macos")]
-            { std::process::Command::new("/usr/bin/sips").args(["-Z", "400", "-s", "format", "jpeg", "-s", "formatOptions", "86"]).arg(src).arg("--out").arg(dst).output().map(|o| o.status.success() && dst.exists()).unwrap_or(false) }
+            { std::process::Command::new("/usr/bin/sips").args(["-Z", &px.to_string(), "-s", "format", "jpeg", "-s", "formatOptions", "86"]).arg(src).arg("--out").arg(dst).output().map(|o| o.status.success() && dst.exists()).unwrap_or(false) }
             #[cfg(windows)]
-            { win_thumb(src, dst) }
+            { win_thumb(src, dst, px) }
             #[cfg(not(any(target_os = "macos", windows)))]
-            { let _ = (src, dst); false }
+            { let _ = (src, dst, px); false }
         };
         let log = |m: String| eprintln!("[pulse] {m}");
         let mut cx = library::Ctx { cov_dir: cov, progress: &mut prog, thumb: &thumb, log: &log };
@@ -903,7 +907,7 @@ fn adhoc(paths: Vec<String>) -> serde_json::Value {
     }
     serde_json::json!({ "ok": ok, "bad": bad })
 }
-const CDW_EXT: &[&str] = &["flac", "mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "ape", "wv", "aiff", "aif", "aifc", "webm", "dsf", "dff"];   // 0.44.1 без WMA: его не разжимает ни движок, ни окно
+const CDW_EXT: &[&str] = &["flac", "mp3", "m4a", "mp4", "aac", "ogg", "oga", "opus", "wav", "ape", "wv", "aiff", "aif", "aifc", "webm", "dsf", "dff"];   // 0.44.1 без WMA: его не разжимает ни движок, ни окно
 #[cfg(mobile)]
 #[tauri::command]
 async fn cdw_pick_files(app: tauri::AppHandle) -> serde_json::Value { let _ = app; serde_json::Value::Null }

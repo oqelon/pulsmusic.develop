@@ -125,8 +125,9 @@ pub fn serve(section: &str, id: &str, range: Option<String>) -> Response<Vec<u8>
     if section == "c" {
         let p = covers().lock().ok().and_then(|m| m.get(id).cloned());
         let Some(p) = p else { return resp::plain(StatusCode::NOT_FOUND, "нет обложки") };
-        let ct = match ext_of(&p).to_ascii_lowercase().as_str() { "png" => "image/png", "webp" => "image/webp", "gif" => "image/gif", "bmp" => "image/bmp", _ => "image/jpeg" };
-        return match std::fs::read(&p) { Ok(b) => resp::media(ct, b, None, "max-age=86400"), Err(_) => resp::plain(StatusCode::NOT_FOUND, "нет обложки") };
+        // картинки программы названы по содержимому и не меняются; картинку в папке с музыкой могли заменить — долго её не помним
+        let own = p.parent().and_then(|d| d.file_name()).map(|n| n == "local-covers").unwrap_or(false); let keep = if own { "max-age=2592000" } else { "max-age=300" };
+        return match std::fs::read(&p) { Ok(b) => resp::media(crate::art::sniff(&b).map(|k| k.mime()).unwrap_or("image/jpeg"), b, None, keep), Err(_) => resp::plain(StatusCode::NOT_FOUND, "нет обложки") };
     }
     if section != "a" { return resp::plain(StatusCode::NOT_FOUND, "нет такого раздела"); }
     let s = files().lock().ok().and_then(|m| m.get(id).cloned());
