@@ -1,5 +1,5 @@
 //! 23.12 значок программы на выбор (Настройки → Оформление). Обычный — «klassika», он встроен в программу.
-//! Windows: окно и панель задач — сразу; ярлыки (рабочий стол, «Пуск», закреплённые) — сценарием appicon.ps1.
+//! Windows: окно и панель задач — сразу; ярлыки (рабочий стол, «Пуск», закреплённые) — тоже сразу.
 //! Mac: значок в Dock — сразу; у самой программы в Finder — NSWorkspace setIcon:forFile:.
 //! После обновления установщик возвращает обычный значок, поэтому при запуске выбор применяется заново.
 use serde_json::{json, Value};
@@ -77,10 +77,13 @@ fn keep(_app: &tauri::AppHandle, f: Option<&Path>) -> bool {
 }
 #[cfg(windows)]
 mod win {
-    use std::os::windows::ffi::OsStrExt;
+    use std::ffi::c_void;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use std::path::Path;
+    use windows_sys::core::GUID;
+    use windows_sys::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::Shell::SHChangeNotify;
+    use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHGetFolderPathW};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, LoadImageW, SendMessageW, IMAGE_ICON, LR_LOADFROMFILE, SM_CXICON, SM_CXSMICON, WM_SETICON};
     /// большой значок (панель задач, Alt+Tab) и маленький (заголовок)
     pub fn set(hwnd: isize, f: Option<&Path>) {
@@ -95,18 +98,70 @@ mod win {
             }
         }
     }
-    /// ярлыки на эту программу; Some(сколько сменилось) — сценарий отработал и всё записалось
-    pub fn links(exe: &Path, f: Option<&Path>, dirs: Option<&str>) -> Option<u32> {
-        let mut env = vec![("PULSE_EXE", exe.to_string_lossy().trim_start_matches(r"\\?\").to_string()), ("PULSE_ICO", f.unwrap_or(exe).to_string_lossy().trim_start_matches(r"\\?\").to_string())];
-        if let Some(d) = dirs { env.push(("PULSE_DIRS", d.to_string())); }
-        let (_, out, err) = crate::cd::ps(include_str!("appicon.ps1"), &env, &mut |_| {});
-        let l = out.iter().find_map(|l| l.strip_prefix("OK|")).map(|s| s.to_string());
-        if l.is_none() { eprintln!("[appicon] ярлыки: {err}"); }
-        let l = l?; let mut p = l.split('|');
-        p.next().and_then(|n| n.parse().ok())
+    // Ярлык Windows (IShellLinkW + IPersistFile) напрямую: русские имена и папки работают при любом языке системы,
+    // а сценарий PowerShell с WScript.Shell на нерусской Windows такие ярлыки не видит
+    type P = *mut c_void;
+    const fn guid(a: u32) -> GUID { GUID { data1: a, data2: 0, data3: 0, data4: [0xC0, 0, 0, 0, 0, 0, 0, 0x46] } }
+    pub struct Link { l: P, f: P }
+    macro_rules! vt { ($o:expr, $n:expr, fn($($t:ty),*) -> $r:ty) => { std::mem::transmute::<P, unsafe extern "system" fn(P $(, $t)*) -> $r>(*(*($o as *mut *mut P)).add($n)) }; }
+    fn wide(p: &Path) -> Vec<u16> { p.as_os_str().encode_wide().chain(Some(0)).collect() }
+    fn from(b: &[u16]) -> std::path::PathBuf { let n = b.iter().position(|&c| c == 0).unwrap_or(b.len()); std::ffi::OsString::from_wide(&b[..n]).into() }
+    impl Link {
+        pub fn new() -> Option<Link> {
+            unsafe {
+                let mut l: P = std::ptr::null_mut();
+                if CoCreateInstance(&guid(0x0002_1401), std::ptr::null_mut(), 1, &guid(0x0002_14F9), &mut l) < 0 || l.is_null() { return None; }
+                let mut f: P = std::ptr::null_mut();
+                if vt!(l, 0, fn(*const GUID, *mut P) -> i32)(l, &guid(0x0000_010B), &mut f) < 0 || f.is_null() { vt!(l, 2, fn() -> u32)(l); return None; }
+                Some(Link { l, f })
+            }
+        }
+        pub fn load(&self, p: &Path) -> bool { unsafe { vt!(self.f, 5, fn(*const u16, u32) -> i32)(self.f, wide(p).as_ptr(), 2) >= 0 } }
+        pub fn save(&self, p: &Path) -> bool { unsafe { vt!(self.f, 6, fn(*const u16, i32) -> i32)(self.f, wide(p).as_ptr(), 1) >= 0 } }
+        pub fn target(&self) -> std::path::PathBuf { let mut b = [0u16; 1024]; unsafe { vt!(self.l, 3, fn(*mut u16, i32, P, u32) -> i32)(self.l, b.as_mut_ptr(), 1024, std::ptr::null_mut(), 0); } from(&b) }
+        pub fn set_icon(&self, p: &Path) -> bool { unsafe { vt!(self.l, 17, fn(*const u16, i32) -> i32)(self.l, wide(p).as_ptr(), 0) >= 0 } }
+        #[cfg(test)]
+        pub fn icon(&self) -> std::path::PathBuf { let mut b = [0u16; 1024]; let mut n = 0i32; unsafe { vt!(self.l, 16, fn(*mut u16, i32, *mut i32) -> i32)(self.l, b.as_mut_ptr(), 1024, &mut n); } from(&b) }
+        #[cfg(test)]
+        pub fn set_target(&self, p: &Path) -> bool { unsafe { vt!(self.l, 20, fn(*const u16) -> i32)(self.l, wide(p).as_ptr()) >= 0 } }
+    }
+    impl Drop for Link { fn drop(&mut self) { unsafe { vt!(self.f, 2, fn() -> u32)(self.f); vt!(self.l, 2, fn() -> u32)(self.l); } } }
+    pub fn com<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Option<R> {
+        std::thread::spawn(move || unsafe { let c = CoInitializeEx(std::ptr::null(), 2) >= 0; let r = f(); if c { CoUninitialize(); } r }).join().ok()
+    }
+    fn folder(id: i32) -> Option<std::path::PathBuf> { let mut b = [0u16; 1024]; (unsafe { SHGetFolderPathW(std::ptr::null_mut(), id, std::ptr::null_mut(), 0, b.as_mut_ptr()) } >= 0).then(|| from(&b)) }
+    fn walk(d: &Path, deep: u32, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if e.file_type().map(|t| t.is_dir()).unwrap_or(false) { if deep > 0 { walk(&p, deep - 1, out); } }
+            else if p.extension().map_or(false, |x| x.eq_ignore_ascii_case("lnk")) { out.push(p); }
+        }
+    }
+    /// ярлыки на эту программу; Some(сколько сменилось), None — какой-то ярлык записать не удалось
+    pub fn links(exe: &Path, f: Option<&Path>, dirs: Option<Vec<std::path::PathBuf>>) -> Option<u32> {
+        let ico = std::path::PathBuf::from(f.unwrap_or(exe).to_string_lossy().trim_start_matches(r"\\?\").to_string());
+        let me = exe.canonicalize().ok()?;
+        com(move || {
+            // рабочий стол и «Пуск» (свои и общие), «Быстрый запуск» — в нём же закреплённые на панели задач
+            let dirs = dirs.unwrap_or_else(|| { let mut d: Vec<_> = [0x10, 0x19, 0x02, 0x17].iter().filter_map(|&i| folder(i)).collect(); if let Some(a) = folder(0x1a) { d.push(a.join(r"Microsoft\Internet Explorer\Quick Launch")); } d });
+            let mut all = Vec::new(); for d in &dirs { walk(d, 4, &mut all); }
+            let (mut n, mut bad) = (0, 0);
+            for p in all {
+                let Some(k) = Link::new() else { return None };
+                if !k.load(&p) || k.target().canonicalize().map_or(true, |t| t != me) { continue; }
+                if k.set_icon(&ico) && k.save(&p) { n += 1; unsafe { SHChangeNotify(0x2000, 5, wide(&p).as_ptr() as _, std::ptr::null()); } }
+                else { bad += 1; eprintln!("[appicon] ярлык не записан: {}", p.display()); }
+            }
+            // общий ярлык без прав администратора не записать — это не сбой, если свой сменился
+            if bad > 0 && n == 0 { None } else { Some(n) }
+        }).flatten()
     }
     /// Проводник перечитывает значки
-    pub fn refresh() { unsafe { SHChangeNotify(0x0800_0000, 0, std::ptr::null(), std::ptr::null()); } }
+    pub fn refresh() {
+        use std::os::windows::process::CommandExt;
+        unsafe { SHChangeNotify(0x0800_0000, 0, std::ptr::null(), std::ptr::null()); }
+        let _ = std::process::Command::new("ie4uinit.exe").arg("-show").creation_flags(0x0800_0000).spawn();
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -174,16 +229,16 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn shortcuts_change() {
-        let d = tmp("Ярлыки"); let exe = std::env::current_exe().unwrap(); let q = |p: &Path| p.to_string_lossy().replace('\'', "''");
-        let mk = format!("$w=New-Object -ComObject WScript.Shell; $a=$w.CreateShortcut('{0}\\a.lnk'); $a.TargetPath='{1}'; $a.Save(); $b=$w.CreateShortcut('{0}\\b.lnk'); $b.TargetPath=\"$env:SystemRoot\\notepad.exe\"; $b.Save(); Rename-Item -LiteralPath '{0}\\a.lnk' 'Пульс.lnk'", q(&d), q(&exe));
-        let (c, _, e) = crate::cd::ps(&mk, &[], &mut |_| {}); assert_eq!(c, 0, "{e}");
-        let read = |n: &str| { let s = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; Copy-Item -LiteralPath '{0}\\{n}' '{0}\\r.tmp.lnk'; $k=(New-Object -ComObject WScript.Shell).CreateShortcut('{0}\\r.tmp.lnk'); Write-Output ('I='+$k.IconLocation); Remove-Item -LiteralPath '{0}\\r.tmp.lnk'", q(&d)); crate::cd::ps(&s, &[], &mut |_| {}).1.join("") };
-        let f = file(&d, "st-vinil").unwrap().unwrap(); let dirs = d.to_string_lossy().to_string();
-        assert_eq!(win::links(&exe, Some(&f), Some(&dirs)), Some(1));
-        assert!(read("Пульс.lnk").contains("st-vinil.ico"), "{}", read("Пульс.lnk"));
-        assert!(!read("b.lnk").contains("st-vinil"));
-        assert_eq!(win::links(&exe, None, Some(&dirs)), Some(1));
-        assert!(!read("Пульс.lnk").contains("st-vinil"));
+        let d = tmp("Ярлыки"); let sub = d.join("Пуск"); std::fs::create_dir_all(&sub).unwrap(); let exe = std::env::current_exe().unwrap();
+        let other = PathBuf::from(std::env::var("SystemRoot").unwrap()).join("notepad.exe");
+        let (mine, alien) = (sub.join("Пульс 音.lnk"), d.join("Блокнот.lnk"));
+        { let (a, b, e) = (mine.clone(), alien.clone(), exe.clone()); assert!(win::com(move || { let k = win::Link::new().unwrap(); let x = k.set_target(&e) && k.save(&a); let k = win::Link::new().unwrap(); x && k.set_target(&other) && k.save(&b) }).unwrap()); }
+        let icon = |p: &Path| { let p = p.to_path_buf(); win::com(move || { let k = win::Link::new().unwrap(); assert!(k.load(&p)); k.icon() }).unwrap() };
+        let f = file(&d, "st-vinil").unwrap().unwrap();
+        assert_eq!(win::links(&exe, Some(&f), Some(vec![d.clone()])), Some(1));
+        assert_eq!(icon(&mine).canonicalize().unwrap(), f.canonicalize().unwrap()); assert!(icon(&alien).as_os_str().is_empty());
+        assert_eq!(win::links(&exe, None, Some(vec![d.clone()])), Some(1));
+        assert_eq!(icon(&mine).canonicalize().unwrap(), exe.canonicalize().unwrap());
     }
     #[cfg(target_os = "macos")]
     #[test]

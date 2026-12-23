@@ -131,7 +131,7 @@ const PS_BURN: &str = include_str!("cd-ps/burn.ps1");
 const PS_EJECT: &str = include_str!("cd-ps/eject.ps1");
 
 #[cfg(target_os = "windows")]
-pub(crate) fn ps(script: &str, env: &[(&str, String)], on_line: &mut dyn FnMut(&str)) -> (i32, Vec<String>, String) {
+fn ps(script: &str, env: &[(&str, String)], on_line: &mut dyn FnMut(&str)) -> (i32, Vec<String>, String) {
     use std::io::BufRead;
     use std::os::windows::process::CommandExt;
     let _ = std::fs::create_dir_all(root());
