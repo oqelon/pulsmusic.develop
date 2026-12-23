@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
         });
         setContentView(web); web.loadUrl("file:///android_asset/index.html"); CheckJob.plan(this);
     }
-    void insets() { web.evaluateJavascript("document.documentElement.style.setProperty('--st','" + top + "px');document.documentElement.style.setProperty('--sb','" + bottom + "px')", null); }
+    void insets() { web.evaluateJavascript("(function(e){if(e){e.style.setProperty('--st','" + top + "px');e.style.setProperty('--sb','" + bottom + "px')}})(document.documentElement)", null); }
     @Override protected void onResume() { super.onResume(); web.onResume(); web.evaluateJavascript("window.wake&&wake()", null); }
     @Override protected void onPause() { super.onPause(); web.onPause(); }
     @Override public void onBackPressed() { web.evaluateJavascript("window.back&&back()", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }

@@ -4,7 +4,7 @@ on:
   push:
     branches: ['stats-app-*']
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -27,3 +27,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: stats-shots, path: shots, retention-days: 14 }
+      # неподписанный APK и снимки — предварительным выпуском (не «последний»): подпись ставится вне GitHub
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          T="stats-app-${GITHUB_REF_NAME#stats-app-}"; (cd shots && zip -q ../shots.zip *.png)
+          gh release delete "$T-ci" -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$T-ci" stats-unsigned.apk apksigner.jar shots.zip --prerelease --latest=false --target "$GITHUB_SHA" -t "Проверка: Пульс Статистика ${GITHUB_REF_NAME#stats-app-}" -n "Служебная сборка без подписи" -R "$GITHUB_REPOSITORY"
