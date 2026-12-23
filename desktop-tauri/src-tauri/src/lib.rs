@@ -377,6 +377,7 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
         tauri::WindowEvent::ScaleFactorChanged { scale_factor, new_inner_size, .. } => { fit_apply(&w2, new_inner_size.width as f64, new_inner_size.height as f64, *scale_factor); }
         _ => {}
     } }); }
+    #[cfg(target_os = "windows")] fit_first(&win);
     if max { let _ = win.maximize(); }
     // 0.63 сразу нужный масштаб, чтобы первый кадр не мигал обычным (мост дальше следит за размером окна сам; если масштаб
     // под окно выключен в настройках, мост вернёт 1)
@@ -399,6 +400,41 @@ fn fit_apply(win: &tauri::WebviewWindow, w: f64, h: f64, sf: f64) -> f64 {
     let Some(z) = fit_zoom(w / sf, h / sf, FIT.load(Ordering::SeqCst)) else { return last };
     if (z - last).abs() < 0.004 { return last; }
     FIT_Z.store((z * 1000.0).round() as u32, Ordering::SeqCst); let _ = win.set_zoom(z); let _ = win.eval(format!("window.__pulseFit&&window.__pulseFit({z})")); z
+}
+/// Windows: размер и масштаб страницы меняются одним действием. Иначе окно сперва растягивается со старым масштабом, а новый
+/// приходит через несколько кадров — при «развернуть» и «в окно» интерфейс прыгал. Наш обработчик размера окна стоит первым,
+/// до обработчика WebView2, который ставит только размер.
+#[cfg(target_os = "windows")]
+fn fit_first(win: &tauri::WebviewWindow) {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    type Set = Box<dyn Fn(i32, i32, f64) -> bool>;
+    unsafe extern "system" fn on_msg(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, data: usize) -> LRESULT {
+        // WM_SIZE, кроме свёрнутого окна (1)
+        if m == 0x0005 && wp != 1 && data != 0 {
+            let (w, hh) = ((lp & 0xffff) as i32, ((lp >> 16) & 0xffff) as i32);
+            let sf = windows_sys::Win32::UI::HiDpi::GetDpiForWindow(h) as f64 / 96.0;
+            if sf > 0.0 { if let Some(z) = fit_zoom(w as f64 / sf, hh as f64 / sf, FIT.load(Ordering::SeqCst)) {
+                let last = FIT_Z.load(Ordering::SeqCst) as f64 / 1000.0;
+                if (z - last).abs() >= 0.004 && (*(data as *const Set))(w, hh, z) { FIT_Z.store((z * 1000.0).round() as u32, Ordering::SeqCst); }
+            } }
+        }
+        DefSubclassProc(h, m, wp, lp)
+    }
+    let Ok(hwnd) = win.hwnd() else { return };
+    let hwnd = hwnd.0 as usize; let w2 = win.clone();
+    let _ = win.with_webview(move |v| unsafe {
+        let c = v.controller();
+        let set: Set = Box::new(move |w, h, z| {
+            let mut r = Default::default();
+            if c.Bounds(&mut r).is_err() { return false; }
+            r.left = 0; r.top = 0; r.right = w; r.bottom = h;
+            if c.SetBoundsAndZoomFactor(r, z).is_err() { return false; }
+            let _ = w2.eval(format!("window.__pulseFit&&window.__pulseFit({z})")); true
+        });
+        // обработчик живёт столько же, сколько окно
+        SetWindowSubclass(hwnd as HWND, Some(on_msg), 0x50554c53, Box::into_raw(Box::new(set)) as usize);
+    });
 }
 /// страница сообщает, включён ли «Масштаб под размер окна»; в ответ — нынешний масштаб
 #[cfg(desktop)]
