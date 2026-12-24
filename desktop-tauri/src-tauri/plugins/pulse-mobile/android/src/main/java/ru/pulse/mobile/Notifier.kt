@@ -27,12 +27,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Уведомления «Пульса» (кроме плеера в шторке — он в PlaybackService):
+ * Уведомления Пульса (кроме плеера в шторке — он в PlaybackService):
  *  • сообщение — аватарка, имя, текст; сообщения одного человека — одна карточка (последние 6), кнопки «Ответить»
  *    (прямо из шторки) и «Прочитано», нажатие открывает чат;
- *  • заявка в друзья — «Принять» / «Позже»; зов в «Искру» — «Присоединиться»;
- *  • обновление — «Вышел «Пульс» X» («Обновить» / «Позже»), скачивание с полоской, «Готов — установить».
- * Показываются, только когда «Пульс» не на экране: открытая программа сообщает о новом сама (остров).
+ *  • заявка в друзья — «Принять» / «Позже»; зов в Искру — «Присоединиться»;
+ *  • обновление — «Вышел Пульс X» («Обновить» / «Позже»), скачивание с полоской, «Готов — установить».
+ * Показываются, только когда Пульс не на экране: открытая программа сообщает о новом сама (остров).
  * Одно и то же сообщение может прийти двумя путями (из окна и через Firebase) — показывается один раз.
  */
 object Notifier {
@@ -44,7 +44,7 @@ object Notifier {
     const val EXTRA_OPEN = "pulse_open"
     const val KEY_REPLY = "pulse_reply"
 
-    /** окно «Пульса» сейчас на экране (PulsePlugin следит за жизненным циклом) */
+    /** окно Пульса сейчас на экране (PulsePlugin следит за жизненным циклом) */
     @Volatile var foreground = false
 
     private fun nm(ctx: Context) = NotificationManagerCompat.from(ctx)
@@ -59,14 +59,14 @@ object Notifier {
             m.createNotificationChannel(NotificationChannel(id, name, imp).apply { description = desc; setShowBadge(id != CH_UPDP) })
         }
         ch(CH_MSG, "Сообщения", NotificationManager.IMPORTANCE_HIGH, "Новые сообщения от друзей")
-        ch(CH_SOCIAL, "Друзья и «Искра»", NotificationManager.IMPORTANCE_HIGH, "Заявки в друзья и приглашения слушать вместе")
-        ch(CH_UPD, "Обновления", NotificationManager.IMPORTANCE_DEFAULT, "Новая версия «Пульса»")
+        ch(CH_SOCIAL, "Друзья и Искра", NotificationManager.IMPORTANCE_HIGH, "Заявки в друзья и приглашения слушать вместе")
+        ch(CH_UPD, "Обновления", NotificationManager.IMPORTANCE_DEFAULT, "Новая версия Пульса")
         ch(CH_UPDP, "Скачивание обновления", NotificationManager.IMPORTANCE_LOW, "Как идёт скачивание новой версии")
     }
 
     private fun allowed(ctx: Context): Boolean = nm(ctx).areNotificationsEnabled()
 
-    /** открыть «Пульс» и передать интерфейсу, куда перейти */
+    /** открыть Пульс и передать интерфейсу, куда перейти */
     fun openIntent(ctx: Context, req: Int, what: JSONObject): PendingIntent {
         val i = (AppIcon.open(ctx) ?: Intent()).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -82,7 +82,7 @@ object Notifier {
 
     // ---------- аватарки ----------
     /** круглая аватарка: фото из профиля (в кэше на сутки) или первая буква имени на сером круге — как в приложении */
-    /** аватарка для уведомления: фото человека (или фигуры PRO) и маленький значок «Пульса» в правом нижнем углу */
+    /** аватарка для уведомления: фото человека (или фигуры PRO) и маленький значок Пульса в правом нижнем углу */
     fun avatar(ctx: Context, uid: String, name: String, url: String): Bitmap = withBadge(ctx, avatarRaw(ctx, uid, name, url))
     private var appIcon: Bitmap? = null
     private fun withBadge(ctx: Context, src: Bitmap): Bitmap {
@@ -221,7 +221,7 @@ object Notifier {
     }
     fun meta(ctx: Context, uid: String): JSONObject = try { JSONObject(sp(ctx).getString("meta:$uid", "{}")) } catch (_: Throwable) { JSONObject() }
 
-    // ---------- друзья и «Искра» ----------
+    // ---------- друзья и Искра ----------
     fun friend(ctx: Context, o: JSONObject) {
         if (!allowed(ctx) || foreground) return
         val uid = o.optString("uid"); if (uid.isEmpty() || seen(ctx, "f:$uid:" + (System.currentTimeMillis() / 600_000))) return
@@ -252,7 +252,7 @@ object Notifier {
         val n = NotificationCompat.Builder(ctx, CH_SOCIAL)
             .setSmallIcon(R.drawable.ic_stat_pulse)
             .setLargeIcon(avatar(ctx, uid, name, o.optString("avatar")))
-            .setContentTitle(name).setContentText("Зовёт слушать вместе в «Искре»")
+            .setContentTitle(name).setContentText("Зовёт слушать вместе в Искре")
             .setCategory(NotificationCompat.CATEGORY_SOCIAL).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
             .setContentIntent(openIntent(ctx, nid, JSONObject().put("t", "chat").put("uid", uid)))
             .addAction(0, "Присоединиться", openIntent(ctx, nid + 1, open))
@@ -271,12 +271,12 @@ object Notifier {
         val b = NotificationCompat.Builder(ctx, if (st == "dl") CH_UPDP else CH_UPD).setSmallIcon(R.drawable.ic_stat_pulse).setOnlyAlertOnce(true)
             .setContentIntent(openIntent(ctx, ID_UPD, JSONObject().put("t", "update")))
         when (st) {
-            "avail" -> b.setContentTitle("Вышел «Пульс» $ver").setContentText(note.ifEmpty { "Новая версия готова к установке" })
+            "avail" -> b.setContentTitle("Вышел Пульс $ver").setContentText(note.ifEmpty { "Новая версия готова к установке" })
                 .setStyle(NotificationCompat.BigTextStyle().bigText(note.ifEmpty { "Новая версия готова к установке" })).setAutoCancel(true)
                 .addAction(0, "Обновить", openIntent(ctx, ID_UPD + 1, JSONObject().put("t", "update").put("go", true)))
                 .addAction(0, "Позже", action(ctx, ID_UPD + 2, "dismiss", JSONObject().put("nid", ID_UPD)))
-            "dl" -> { val p = (f.coerceIn(0.0, 1.0) * 100).toInt(); b.setContentTitle("Скачиваю «Пульс» $ver").setContentText("$p%").setProgress(100, p, f <= 0.0).setOngoing(true) }
-            "ready" -> b.setContentTitle("«Пульс» $ver готов").setContentText("Нажмите, чтобы установить").setAutoCancel(true)
+            "dl" -> { val p = (f.coerceIn(0.0, 1.0) * 100).toInt(); b.setContentTitle("Скачиваю Пульс $ver").setContentText("$p%").setProgress(100, p, f <= 0.0).setOngoing(true) }
+            "ready" -> b.setContentTitle("Пульс $ver готов").setContentText("Нажмите, чтобы установить").setAutoCancel(true)
                 .addAction(0, "Установить", openIntent(ctx, ID_UPD + 3, JSONObject().put("t", "update").put("go", true)))
         }
         try { nm(ctx).notify(ID_UPD, b.build()) } catch (_: SecurityException) {}

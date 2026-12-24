@@ -1306,7 +1306,7 @@ mod tests {
         l.scan(&mut Ctx { cov_dir: cov.clone(), progress: &mut pr, thumb: &th, log: &lg });
         let id = l.v["tracks"][0]["id"].as_str().unwrap().to_string(); let was = l.list(None)["tracks"][0]["cover"].clone(); assert!(was.as_str().unwrap().starts_with("pulsefile://c/"));
         let (new, new2) = (art::tests::jpg(600, 600, 700), art::tests::png(300, 300));
-        // только в «Пульсе»: папка не тронута, меняется у всех песен альбома
+        // только в Пульсе: папка не тронута, меняется у всех песен альбома
         l.own_set(&id, "f", &new, &cov, false, &th).unwrap(); let v = l.list(None);
         for i in 0..2 { assert_ne!(v["tracks"][i]["cover"], was); assert_eq!(v["tracks"][i]["cover0"], was); assert_eq!(v["tracks"][i]["own"], "f"); }
         assert_eq!(std::fs::read(al.join("Folder.jpg")).unwrap(), old); assert_eq!(l.own_files().len(), 2); assert!(l.own_files().iter().all(|p| Path::new(p).exists()));

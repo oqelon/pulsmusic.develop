@@ -24,7 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Переписка «Пульса» без окна программы: запросы к серверу и сквозное шифрование — то же, что делает интерфейс
+ * Переписка Пульса без окна программы: запросы к серверу и сквозное шифрование — то же, что делает интерфейс
  * (src/services/social.js): у каждого устройства пара ключей ECDH P-256; ключ пары устройств — ECDH → HKDF-SHA256
  * (соль «pulse-chat-v1», info «wrap») → AES-GCM 256; сообщение шифруется случайным ключом AES-GCM, а он — отдельно
  * для каждого устройства собеседника и своих устройств. Сервер видит только шифр.
@@ -153,7 +153,7 @@ object Chat {
             }
             return if (text.isNotEmpty()) "$text\n$what" else what
         }
-        if (b.has("invite")) return "Зовёт слушать вместе в «Искре»"
+        if (b.has("invite")) return "Зовёт слушать вместе в Искре"
         if (b.has("r")) return "Реакция " + b.optString("r")
         return text.ifEmpty { "Новое сообщение" }
     }

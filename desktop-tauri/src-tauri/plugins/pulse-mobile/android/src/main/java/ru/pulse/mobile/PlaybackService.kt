@@ -35,11 +35,11 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 /**
- * Музыка в фоне. Звук выводит сам «Пульс» (движок на Rust), а эта служба:
+ * Музыка в фоне. Звук выводит сам Пульс (движок на Rust), а эта служба:
  *  • не даёт Android усыпить программу, пока играет музыка (служба переднего плана, процессор и Wi-Fi не засыпают);
  *  • показывает плеер в шторке, на экране блокировки, на часах и в машине: обложка, название, время, кнопки;
  *  • ставит паузу, когда звонят, когда другая программа включает звук и когда отключаются наушники;
- *  • кнопки оттуда передаёт окну «Пульса» (PulsePlugin.sendMedia).
+ *  • кнопки оттуда передаёт окну Пульса (PulsePlugin.sendMedia).
  */
 // 13.12 MediaBrowserServiceCompat вместо простой Service: системные и фирменные плееры оболочек (vivo «Origin Player» —
 // карточка в центре управления, на экране блокировки и в «Острове»; машины; часы) подключаются к музыкальным
@@ -69,7 +69,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         private val KEY = java.util.UUID.randomUUID().toString()
 
         /** Служба уже работает — обновляем её напрямую (без нового запуска: Android 12+ запрещает запускать службы
-         *  из фона). Не работает — запускаем; это бывает, когда человек сам нажал «Играть», т.е. «Пульс» на экране. */
+         *  из фона). Не работает — запускаем; это бывает, когда человек сам нажал «Играть», т.е. Пульс на экране. */
         fun update(ctx: Context, a: MediaArgs) {
             a.at = android.os.SystemClock.elapsedRealtime()
             truth(a)
@@ -127,7 +127,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
 
         // ---------- 21.12 «играет на другом устройстве» ----------
-        // Пока музыка играет, служба раз в минуту подтверждает серверу «Пульса», что этот телефон играет (аренда 150 с):
+        // Пока музыка играет, служба раз в минуту подтверждает серверу Пульса, что этот телефон играет (аренда 150 с):
         // окно в свёрнутом приложении может стоять, а без подтверждения другие устройства через 2,5 мин сочтут его остановленным.
         // На паузе и без музыки — ни одного запроса. Первое «играет» и паузу при открытом окне присылает само окно.
         private val beatH = android.os.Handler(android.os.Looper.getMainLooper())
@@ -151,7 +151,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         /** «Слушать здесь» на другом устройстве: пауза здесь (как кнопка «Пауза» в шторке) */
         /** проверка в сборке (tools/android-calls.py): «Пауза» тем же путём, что из шторки, — через контроллер сессии */
         fun testPause() { inst?.let { s -> s.main.post { s.session.controller.transportControls.pause() } } }
-        /** 23.12 музыка играет или на паузе меньше пяти минут — «Пульс» сейчас закрывать нельзя (смена значка, AppIcon.kt) */
+        /** 23.12 музыка играет или на паузе меньше пяти минут — Пульс сейчас закрывать нельзя (смена значка, AppIcon.kt) */
         @Volatile private var playedAt = 0L
         fun busy(): Boolean {
             val a = last ?: return false
@@ -292,7 +292,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
             val c = NotificationChannel(CH, "Воспроизведение", NotificationManager.IMPORTANCE_LOW)
-            c.description = "Плеер «Пульса» в шторке и на экране блокировки"
+            c.description = "Плеер Пульса в шторке и на экране блокировки"
             c.setShowBadge(false)
             nm.createNotificationChannel(c)
         }
@@ -320,12 +320,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 }
             })
             setRatingType(RatingCompat.RATING_HEART)
-            // нажатие на плеер в шторке / на экране блокировки / в острове оболочки — открыть «Пульс»
+            // нажатие на плеер в шторке / на экране блокировки / в острове оболочки — открыть Пульс
             AppIcon.open(this@PlaybackService)?.let {
                 setSessionActivity(PendingIntent.getActivity(this@PlaybackService, 2, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }
             // активной сессия становится с первым треком (refresh), а не при подключении плеера оболочки —
-            // иначе в шторке висела бы пустая карточка «Пульса»
+            // иначе в шторке висела бы пустая карточка Пульса
         }
         sessionToken = session.sessionToken
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -402,7 +402,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 PlaybackStateCompat.ACTION_STOP)
             // место и момент, к которому оно относится: дальше полосу двигает сам Android. Звук догружается — скорость 0
             .setState(if (a.playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, (a.position * 1000).toLong(), if (a.moving) a.rate.toFloat() else 0f, a.at)
-            // Android 13+ и оболочки рисуют эти две кнопки рядом с «назад / играть / дальше» — значками «Пульса»
+            // Android 13+ и оболочки рисуют эти две кнопки рядом с «назад / играть / дальше» — значками Пульса
             .addCustomAction(PlaybackStateCompat.CustomAction.Builder(A_SHUFFLE, if (a.shuffle) "Не перемешивать" else "Перемешать", if (a.shuffle) R.drawable.ic_pulse_shuffle_on else R.drawable.ic_pulse_shuffle).build())
             .addCustomAction(PlaybackStateCompat.CustomAction.Builder(A_LIKE, if (a.liked) "Убрать из любимого" else "В любимое", if (a.liked) R.drawable.ic_pulse_like_on else R.drawable.ic_pulse_like).build())
             .build())
@@ -523,7 +523,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         focus = null; held = false
     }
 
-    /** «Пульс» смахнули из недавних — музыка останавливается вместе с ним */
+    /** Пульс смахнули из недавних — музыка останавливается вместе с ним */
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (!PulseNative.setPlaying(false)) act("pause")
         stopSelf()

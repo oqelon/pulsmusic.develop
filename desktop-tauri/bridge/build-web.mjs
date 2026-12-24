@@ -1,5 +1,5 @@
 // Собирает pulse-bridge.js для веб-версии (pulsmusic.ru/web): node-shims.js + yandex.js (выпущенный) + web-bridge.js.
-// Замены в yandex.js — те же места, что в build.mjs (программа), только запросы идут через сервер «Пульса»,
+// Замены в yandex.js — те же места, что в build.mjs (программа), только запросы идут через сервер Пульса,
 // а ссылки на звук — прямые (см. web-bridge.js).
 //   node build-web.mjs <путь к yandex.js> <файл результата>
 import fs from 'node:fs';

@@ -1,4 +1,4 @@
-// Этап 5: перенос данных пользователя из Electron-версии «Пульса».
+// Этап 5: перенос данных пользователя из Electron-версии Пульса.
 //
 // Правила владельца: данные Electron не удаляются и не перезаписываются (только читаются); перед переносом —
 // резервная копия; есть возврат «как было до переноса».
@@ -12,7 +12,7 @@
 //
 // Как переносится:
 //  1. Копия всего перечисленного → <данные Tauri>/migration/backup-<время>/electron/ (сверка размеров).
-//  2. Из копии читается localStorage (ldb.rs) → migration/pending.json; при следующем открытии окна «Пульса»
+//  2. Из копии читается localStorage (ldb.rs) → migration/pending.json; при следующем открытии окна Пульса
 //     программа передаёт его окну до запуска интерфейса, мост записывает записи и сверяет каждую (migrate_applied).
 //     Прежние записи Tauri-версии сохраняются (migration/before-localstorage.json — один раз, до первого переноса).
 //  3. Токен и ключи друзей расшифровываются и кладутся в Связку ключей этой программы; прежние значения Tauri —
@@ -177,7 +177,7 @@ pub fn social_try_read(app: &tauri::AppHandle) -> Result<Value, String> {
 }
 
 /// 0.44.1 прежние ключи переписки этого компьютера (каждый — { key, devId, from }), кроме нынешнего: запись до
-/// переноса, Связка ключей прежних версий (Mac, может спросить пароль), social.bin обычного «Пульса» и его копии
+/// переноса, Связка ключей прежних версий (Mac, может спросить пароль), social.bin обычного Пульса и его копии
 /// при переносе (расшифровка — ключом Electron из Связки ключей, тоже может спросить). Только по нажатию в чате.
 pub fn social_old(app: &tauri::AppHandle) -> Value {
     let cur_dev = social_read(app)["devId"].as_str().unwrap_or("").to_string();
@@ -196,7 +196,7 @@ pub fn social_old(app: &tauri::AppHandle) -> Value {
     if let Ok(md) = mig_dir(app) { if let Ok(rd) = std::fs::read_dir(&md) { for e in rd.flatten() { if e.file_name().to_string_lossy().starts_with("backup-") { files.push(e.path().join("electron").join("social.bin")); } } } }
     let mut key: Option<Result<Vec<u8>, String>> = None;
     for f in files.iter().filter(|f| f.exists()) {
-        match read_secret_file(f, &mut key) { Ok(Some(s)) => add(&s, "обычный «Пульс»", &cur_dev, &mut out), Ok(None) => {}, Err(e) => { if !errs.contains(&e) { errs.push(e); } } }
+        match read_secret_file(f, &mut key) { Ok(Some(s)) => add(&s, "обычный Пульс", &cur_dev, &mut out), Ok(None) => {}, Err(e) => { if !errs.contains(&e) { errs.push(e); } } }
     }
     json!({ "keys": out, "errs": errs })
 }
@@ -211,7 +211,7 @@ pub fn social_write(app: &tauri::AppHandle, v: &Value) -> Result<String, String>
 // ——— сводка: что перенесено ———
 fn summary(ls: &HashMap<String, String>) -> Value {
     let named = [("pulse.likes", "лайки"), ("pulse.playlists", "плейлисты"), ("pulse.recent", "недавнее"), ("pulse.heard", "история прослушиваний"), ("pulse.opened", "недавно открытые"), ("pulse.follow", "избранные исполнители"), ("pulse.banned", "скрытые"), ("pulse.stats", "статистика"), ("pulse.daySum", "статистика по дням"), ("pulse.ach", "достижения"), ("pulse.settings", "настройки"), ("pulse.sound", "звук"), ("pulse.acct", "аккаунт")];
-    // данные пользователя «Пульс» хранит по аккаунту Яндекса: «pulse.u.<uid>.<имя>» (app/core.js, USER_KEYS)
+    // данные пользователя Пульс хранит по аккаунту Яндекса: «pulse.u.<uid>.<имя>» (app/core.js, USER_KEYS)
     let acct = ls.get("pulse.acct").map(|s| s.trim_matches('"').to_string());
     fn lookup<'a>(ls: &'a HashMap<String, String>, acct: Option<&str>, k: &str) -> Option<&'a String> {
         let short = &k[6..];
@@ -358,7 +358,7 @@ pub fn remove_electron(app: &tauri::AppHandle) {
     let _ = write_private(&md.join("state.json"), &st.to_string());
 }
 
-/// Скрипт для окна «Пульса» (до запуска интерфейса): перенесённые записи или возврат «как было».
+/// Скрипт для окна Пульса (до запуска интерфейса): перенесённые записи или возврат «как было».
 pub fn window_script(app: &tauri::AppHandle) -> String {
     let Ok(md) = mig_dir(app) else { return String::new() };
     if let Ok(s) = std::fs::read_to_string(md.join("restore.json")) { return format!("window.__PULSE_RESTORE__ = {s};"); }

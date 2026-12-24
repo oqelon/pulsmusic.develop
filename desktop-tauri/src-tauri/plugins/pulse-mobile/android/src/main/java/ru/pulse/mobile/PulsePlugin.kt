@@ -59,7 +59,7 @@ class PicArgs { var name: String = ""; var data: String = ""; var share: Boolean
 @InvokeArg
 class InstallArgs { var path: String = "" }
 
-/** вход в аккаунт «Пульса» для уведомлений: пусто (session = "") — вышли из аккаунта */
+/** вход в аккаунт Пульса для уведомлений: пусто (session = "") — вышли из аккаунта */
 @InvokeArg
 class PushCfgArgs {
     var url: String = ""
@@ -87,7 +87,7 @@ class NotifyArgs {
 }
 
 /**
- * Связь окна «Пульса» с Android:
+ * Связь окна Пульса с Android:
  *  • отступы экрана (строка состояния, полоска жестов, вырез камеры, клавиатура) — в окно как CSS-переменные;
  *  • системный крупный шрифт не растягивает вёрстку (размеры задаёт интерфейс);
  *  • значки строки состояния — светлые на тёмной теме и тёмные на белой;
@@ -147,7 +147,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
                 for (k in 0 until 40) webView.postDelayed({ webView.evaluateJavascript(js) { r -> android.util.Log.i("PulsePlugin", "проверка обновления: $r") } }, 6000L + k * 1500L)
             }
         }
-        // 14.12 проверка уведомлений в сборке (tools/android-smoke.py): --ez pulse_test_notify true — «Пульс» сворачивается и
+        // 14.12 проверка уведомлений в сборке (tools/android-smoke.py): --ez pulse_test_notify true — Пульс сворачивается и
         // показывает сообщение (текст — контрольное сообщение, расшифрованное на этом телефоне), заявку и обновление
         if (activity.intent?.getBooleanExtra("pulse_test_notify", false) == true) {
             webView.postDelayed({
@@ -167,7 +167,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             }, 7000)
         }
         // «Назад» (кнопка и жест): сначала спрашиваем интерфейс — он закроет меню, плеер, очередь или вернёт на
-        // прошлую страницу; если закрывать нечего — сворачиваем «Пульс», а не закрываем (музыка играет дальше).
+        // прошлую страницу; если закрывать нечего — сворачиваем Пульс, а не закрываем (музыка играет дальше).
         // Раньше «Назад» листал историю WebView — после входа можно было попасть обратно на страницу Яндекса
         webView.setOnKeyListener { _, code, ev ->
             if (code != KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
@@ -201,10 +201,10 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         }
         setBars(true)
         fastScreen()
-        // при возврате в приложение просьба о частоте экрана повторяется (оболочка могла сбросить её, пока «Пульс» был свёрнут)
+        // при возврате в приложение просьба о частоте экрана повторяется (оболочка могла сбросить её, пока Пульс был свёрнут)
         (activity as? ComponentActivity)?.lifecycle?.addObserver(androidx.lifecycle.LifecycleEventObserver { _, e ->
             if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) fastScreen()
-            // уведомления о сообщениях, заявках и обновлениях — только когда «Пульс» не на экране
+            // уведомления о сообщениях, заявках и обновлениях — только когда Пульс не на экране
             if (e == androidx.lifecycle.Lifecycle.Event.ON_START) Notifier.foreground = true
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { Notifier.foreground = false; if (!activity.isChangingConfigurations) AppIcon.apply(activity) }
         })
@@ -231,7 +231,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         ViewCompat.requestApplyInsets(webView)
     }
 
-    /** открыли «Пульс» нажатием на уведомление — передаём интерфейсу, куда перейти (он может ещё загружаться) */
+    /** открыли Пульс нажатием на уведомление — передаём интерфейсу, куда перейти (он может ещё загружаться) */
     override fun onNewIntent(intent: Intent) { opened(intent) }
     private fun opened(intent: Intent) {
         val what = intent.getStringExtra(Notifier.EXTRA_OPEN) ?: return
@@ -424,7 +424,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         activity.runOnUiThread { try { androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(perm), 7101) } catch (_: Throwable) {} }
     }
 
-    /** 14.12 интерфейс передаёт вход в аккаунт «Пульса» — уведомлениям, когда окна нет (ответ из шторки, Firebase) */
+    /** 14.12 интерфейс передаёт вход в аккаунт Пульса — уведомлениям, когда окна нет (ответ из шторки, Firebase) */
     @Command
     fun pushcfg(invoke: Invoke) {
         val a = invoke.parseArgs(PushCfgArgs::class.java)
@@ -436,7 +436,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
                     Vault.put(ctx, org.json.JSONObject())
                 } else {
                     Vault.update(ctx) { o -> o.put("url", a.url).put("session", a.session).put("uid", a.uid).put("devId", a.devId).put("key", a.key).put("on", a.on) }
-                    // настройки Firebase — с сервера «Пульса» (их нет в программе); нет — уведомления только от живого окна
+                    // настройки Firebase — с сервера Пульса (их нет в программе); нет — уведомления только от живого окна
                     try { Chat.call(ctx, "config", null, 8000).optJSONObject("fcm")?.let { f -> Vault.update(ctx) { it.put("fcm", f) } } } catch (_: Throwable) {}
                     if (a.on) Push.register(ctx) else Push.unregister(ctx)
                 }
@@ -511,7 +511,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         if (!f.isFile || f.parentFile?.canonicalPath != dir.canonicalPath) { invoke.reject("файл обновления не найден"); return }
         val o = JSObject()
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
-            // первый раз Android просит разрешить «Пульсу» устанавливать приложения
+            // первый раз Android просит разрешить Пульсу устанавливать приложения
             activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName)))
             o.put("allow", true)
             invoke.resolve(o)

@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- установка скачанного обновления «Пульса» (подтверждает человек) -->
+    <!-- установка скачанного обновления Пульса (подтверждает человек) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- короткий отклик, когда трек «взят» для перестановки -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -29,7 +29,7 @@
         <receiver
             android:name="ru.pulse.mobile.NotifyReceiver"
             android:exported="false" />
-        <!-- уведомления через Firebase, когда «Пульс» закрыт -->
+        <!-- уведомления через Firebase, когда Пульс закрыт -->
         <service
             android:name="ru.pulse.mobile.PulseFcmService"
             android:exported="false">

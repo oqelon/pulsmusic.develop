@@ -1,4 +1,4 @@
-// Обновления Tauri-версии «Пульса» по воздуху — перенос updater.js (ветка «новый движок» для Mac).
+// Обновления Tauri-версии Пульса по воздуху — перенос updater.js (ветка «новый движок» для Mac).
 //
 // Откуда и чем проверяется — как в Electron-версии: latest.json (релиз GitHub, raw.githubusercontent.com, jsDelivr),
 // подпись разработчика Ed25519 (тот же открытый ключ, что в updsign.js; закрытый — только у разработчика), mac.json
@@ -12,7 +12,7 @@
 // запускает её. Данные, вход и настройки не трогаются — они не внутри программы.
 //
 // Тот же файл package.json внутри бандла нужен и Electron-версии: её обновление «новый движок» проверяет именно его —
-// так обычный «Пульс» сможет обновиться на Tauri-версию по воздуху.
+// так обычный Пульс сможет обновиться на Tauri-версию по воздуху.
 //
 // Тестовый канал (только в тестовых сборках): лента и подпись — тестовые (свой тестовый ключ), сравнение — по номеру
 // сборки; так проверяем обновление, не выпуская настоящих версий.
@@ -151,7 +151,7 @@ async fn mac_entry(m: &Value, key: &str, test: bool) -> Result<Value, String> {
     let mut a = j[arch()].clone();
     let ok = if android { verify_apk(&v, arch(), &a, key) } else if win { verify_win(&v, arch(), &a, key) } else { verify_mac(&v, arch(), &a, key) };
     if sv(&j, "version") != v || !ok { return Err(wait); }
-    if !test && !sv(&a, "url").starts_with(PKG_PREFIX) { return Err(format!("Адрес сборки для {what} не похож на релиз «Пульса» — обновление отменено")); }
+    if !test && !sv(&a, "url").starts_with(PKG_PREFIX) { return Err(format!("Адрес сборки для {what} не похож на релиз Пульса — обновление отменено")); }
     // какой APK внутри: у выпуска, где поменялся только интерфейс, он прежний (tools/ota.py)
     if android && j["shell"].is_string() { a["shell"] = j["shell"].clone(); }
     Ok(a)
@@ -211,8 +211,8 @@ fn app_path() -> Result<PathBuf, String> {
     let app = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).ok_or("Не нашёл саму программу")?.to_path_buf();
     if app.extension().map_or(true, |e| e != "app") { return Err("Не нашёл саму программу (.app)".into()); }
     let s = app.to_string_lossy();
-    if s.contains("AppTranslocation") { return Err("Перенесите «Пульс» в папку «Программы», откройте его оттуда и обновите ещё раз".into()); }
-    if s.contains('\'') || s.contains('"') || s.contains('\\') { return Err("В пути к программе есть кавычки — перенесите «Пульс» в папку «Программы»".into()); }
+    if s.contains("AppTranslocation") { return Err("Перенесите Пульс в папку «Программы», откройте его оттуда и обновите ещё раз".into()); }
+    if s.contains('\'') || s.contains('"') || s.contains('\\') { return Err("В пути к программе есть кавычки — перенесите Пульс в папку «Программы»".into()); }
     Ok(app)
 }
 fn writable(p: &Path) -> bool {
@@ -347,7 +347,7 @@ async fn prepare_inner(cur: String, progress: &(impl Fn(f64, &str) + Send + Sync
         let nu = find_app(&out).ok_or_else(|| fail("В архиве нет программы".into()))?;
         let pkg: Value = std::fs::read(nu.join("Contents/Resources/app/package.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         if sv(&pkg, "version") != ver { return Err(fail("Версия в скачанной программе не совпадает с объявленной".into())); }
-        if sv(&pkg, "engine") != "tauri" { return Err(fail("Скачанная программа — не Tauri-версия «Пульса»; обновление отменено".into())); }
+        if sv(&pkg, "engine") != "tauri" { return Err(fail("Скачанная программа — не Tauri-версия Пульса; обновление отменено".into())); }
         if is_test && num(&pkg, "build") != build { return Err(fail("Номер сборки в скачанной программе не совпадает с объявленным".into())); }
         let _ = run("/usr/bin/xattr", &["-cr", &nu.to_string_lossy()]);
         run("/usr/bin/codesign", &["--verify", "--deep", &nu.to_string_lossy()]).map_err(|e| fail(format!("Подпись скачанной программы не сошлась: {e}")))?;
@@ -410,7 +410,7 @@ pub fn ready() -> Value {
     match st().staged.as_ref() { Some(s) => json!({ "version": s.version, "engine": true, "admin": s.admin }), None => Value::Null }
 }
 
-// скрипт замены: ждёт выхода «Пульса», меняет программу (не вышло — возвращает старую) и запускает её
+// скрипт замены: ждёт выхода Пульса, меняет программу (не вышло — возвращает старую) и запускает её
 // (quiet — при обычном выходе из программы: заменить и не запускать). Тот же, что в Electron-версии.
 const SWAP_SH: &str = r#"#!/bin/sh
 MODE="$1"; PID="$2"; OLD="$3"; NEW="$4"; WORK="$5"
@@ -458,10 +458,10 @@ fn start_swap(s: &Staged, mode: &str) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
-        // ждём выхода «Пульса», тихо ставим новую версию поверх и (кроме quiet) открываем её; окна не видно
+        // ждём выхода Пульса, тихо ставим новую версию поверх и (кроме quiet) открываем её; окна не видно
         use std::os::windows::process::CommandExt;
         let q = |p: &Path| p.to_string_lossy().replace('\'', "''");
-        // 0.44.1 не вышла за 10 с — закрываем сами (иначе установщик видел запущенный «Пульс» и не ставил); журнал —
+        // 0.44.1 не вышла за 10 с — закрываем сами (иначе установщик видел запущенный Пульс и не ставил); журнал —
         // %TEMP%\pulse-update.log; после установки открываем новую версию (до 3 попыток)
         let ps = format!("$L=Join-Path $env:TEMP 'pulse-update.log'; function L($m){{ Add-Content -LiteralPath $L -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss')+' '+$m) -ErrorAction SilentlyContinue }}; \
             $p={pid}; L ('замена ({mode}): жду выхода '+$p); for($i=0;$i -lt 100 -and (Get-Process -Id $p -ErrorAction SilentlyContinue);$i++){{Start-Sleep -Milliseconds 100}}; \
@@ -521,7 +521,7 @@ pub fn on_exit() {
 /// тестовый канал: адрес тестовой ленты (None — обычный канал)
 pub fn set_test_feed(url: Option<String>) -> Result<(), String> {
     if !test_allowed() { return Err("тестовый канал есть только в тестовых сборках".into()); }
-    if let Some(u) = &url { if !u.starts_with(PKG_PREFIX) && !u.starts_with(TEST_RAW) { return Err("тестовая лента — только из репозитория «Пульса» на GitHub".into()); } }
+    if let Some(u) = &url { if !u.starts_with(PKG_PREFIX) && !u.starts_with(TEST_RAW) { return Err("тестовая лента — только из репозитория Пульса на GitHub".into()); } }
     let mut g = st();
     g.test_feed = url;
     g.latest = None;

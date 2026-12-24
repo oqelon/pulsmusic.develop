@@ -1,4 +1,4 @@
-// Сборка интерфейса «Пульса» для Tauri → desktop-tauri/app-dist.zip (dist/: app.js, index.html, ach3d.js, dj/*.mp3).
+// Сборка интерфейса Пульса для Tauri → desktop-tauri/app-dist.zip (dist/: app.js, index.html, ach3d.js, dj/*.mp3).
 // Те же настройки, что в build-ui.mjs Electron-версии, но в отдельную папку: dist Electron-версии не трогается.
 //   node tools/build-ui.mjs <папка pulse-desktop>
 // esbuild: из NODE_PATH (или node_modules рядом).
@@ -26,9 +26,9 @@ await build({
 copyFileSync(path.join(src, 'src/index.html'), path.join(out, 'dist/index.html'));
 // 14.12 голос DJ Пульса: реплики WAV (как записаны, без обработки) — рядом с app.js (dist/dj/), интерфейс берёт их запросом по мере надобности
 if (existsSync(path.join(src, 'src/assets/dj'))) cpSync(path.join(src, 'src/assets/dj'), path.join(out, 'dist/dj'), { recursive: true });
-// 22.12 комната «Пульс Studio»: слои света (dist/room/)
+// 22.12 комната Пульс Studio: слои света (dist/room/)
 if (existsSync(path.join(src, 'src/assets/room'))) cpSync(path.join(src, 'src/assets/room'), path.join(out, 'dist/room'), { recursive: true });
-// 22.12 ретро-проигрыватели «Пульс Studio»: корпуса и детали (dist/retro/)
+// 22.12 ретро-проигрыватели Пульс Studio: корпуса и детали (dist/retro/)
 if (existsSync(path.join(src, 'src/assets/retro'))) cpSync(path.join(src, 'src/assets/retro'), path.join(out, 'dist/retro'), { recursive: true });
 // 23.12 «Журналы» Studio: картинки номеров (dist/mag/)
 if (existsSync(path.join(src, 'src/assets/mag'))) cpSync(path.join(src, 'src/assets/mag'), path.join(out, 'dist/mag'), { recursive: true });

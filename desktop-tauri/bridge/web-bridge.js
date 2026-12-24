@@ -1,6 +1,6 @@
 // window.pulse для веб-версии (pulsmusic.ru/web, PWA на iPhone) — то же, что tauri-bridge.js даёт окну программы,
-// чтобы интерфейс «Пульса» работал без изменений. Отличия от программы:
-//  • запросы к Яндекс Музыке — через сервер «Пульса» (online-server/yaproxy.js): из браузера Яндекс напрямую не пускает
+// чтобы интерфейс Пульса работал без изменений. Отличия от программы:
+//  • запросы к Яндекс Музыке — через сервер Пульса (online-server/yaproxy.js): из браузера Яндекс напрямую не пускает
 //    (CORS). Сервер ничего не хранит и не пишет в журнал; токен уходит только Яндексу;
 //  • звук — обычный <audio> по прямой ссылке Яндекса (MP3/AAC до 320 кбит/с). Без потерь (FLAC) Яндекс отдаёт
 //    зашифрованным — расшифровывать его в браузере на телефоне нечем, поэтому в веб-версии только «Высокое»;
@@ -34,8 +34,8 @@
     var h = {}; var src = o.headers || {};
     Object.keys(src).forEach(function (k) { if (/^(authorization|content-type|accept-language)$/i.test(k)) h[k] = src[k]; });
     return fetch(PROXY + '/ya?u=' + encodeURIComponent(u), { method: o.method || 'GET', headers: h, body: o.body, signal: o.signal, credentials: 'omit', cache: 'no-store' })
-      .then(function (r) { if (r.status === 404 && r.headers.get('content-type') && !/json/.test(r.headers.get('content-type'))) throw new Error('Сервер «Пульса» ещё не обновлён для веб-версии'); return r; },
-        function (e) { if (e && e.name === 'AbortError') throw e; throw new Error(navigator.onLine === false ? 'Нет интернета' : 'Сервер «Пульса» не отвечает'); });
+      .then(function (r) { if (r.status === 404 && r.headers.get('content-type') && !/json/.test(r.headers.get('content-type'))) throw new Error('Сервер Пульса ещё не обновлён для веб-версии'); return r; },
+        function (e) { if (e && e.name === 'AbortError') throw e; throw new Error(navigator.onLine === false ? 'Нет интернета' : 'Сервер Пульса не отвечает'); });
   }
   // ссылка на звук: без шифрования — играет как есть; зашифрованная (без потерь) — отказ, и yandex.js сам берёт
   // обычный путь (MP3 до 320 кбит/с), как программа без Плюса
@@ -78,18 +78,18 @@
         .catch(function (e) { return { ok: false, error: String((e && e.message) || e) }; });
     };
   });
-  // вход не удался не из-за токена — выясняем, где именно: сервер «Пульса» не обновлён, недоступен или не достаёт до Яндекса.
+  // вход не удался не из-за токена — выясняем, где именно: сервер Пульса не обновлён, недоступен или не достаёт до Яндекса.
   // Человек видит точную причину вместо общего «Яндекс не отвечает»
   function diag() {
     return fetch(PROXY + '/ya/ping', { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000) }).then(function (r) {
-      if (r.status === 404) return 'Сервер «Пульса» ещё не обновлён для веб-версии — его нужно обновить (deploy-online.bat из нового архива)';
+      if (r.status === 404) return 'Сервер Пульса ещё не обновлён для веб-версии — его нужно обновить (deploy-online.bat из нового архива)';
       return r.json().then(function (d) {
-        if (!d || !d.ok) return 'Сервер «Пульса» ответил с ошибкой — попробуйте ещё раз';
-        if (!d.ya) return 'Сервер «Пульса» работает, но Яндекс ему не ответил — попробуйте через минуту';
+        if (!d || !d.ok) return 'Сервер Пульса ответил с ошибкой — попробуйте ещё раз';
+        if (!d.ya) return 'Сервер Пульса работает, но Яндекс ему не ответил — попробуйте через минуту';
         if (d.ya >= 500) return 'Яндекс Музыка сейчас отвечает с ошибкой (' + d.ya + ') — попробуйте позже';
         return '';
       });
-    }, function () { return navigator.onLine === false ? 'Нет интернета' : 'Сервер «Пульса» недоступен из этой сети — проверьте интернет или VPN'; });
+    }, function () { return navigator.onLine === false ? 'Нет интернета' : 'Сервер Пульса недоступен из этой сети — проверьте интернет или VPN'; });
   }
   var acc0 = P.account;
   P.account = function () {
@@ -118,7 +118,7 @@
   // вход по коду: ya.ru/device (см. yaproxy.js)
   P.loginStart = function () {
     return fetch(PROXY + '/ya/login/start', { method: 'POST', credentials: 'omit' }).then(function (r) { return r.json(); })
-      .catch(function () { return { ok: false, error: navigator.onLine === false ? 'Нет интернета' : 'Сервер «Пульса» не отвечает' }; });
+      .catch(function () { return { ok: false, error: navigator.onLine === false ? 'Нет интернета' : 'Сервер Пульса не отвечает' }; });
   };
   P.loginPoll = function (d) {
     return fetch(PROXY + '/ya/login/poll', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: String(d || '') }) })
@@ -129,8 +129,8 @@
   P.openExternal = function (u) {
     u = String(u || ''); if (!/^https:\/\//i.test(u)) return Promise.resolve(false);
     // QA 20.12: с флагом 'noopener' window.open по стандарту всегда возвращает null — и запасной путь уводил саму вкладку
-    // «Пульса» на внешний сайт (вкладка открывалась, а приложение пропадало). Теперь: новая вкладка без связи с нашей,
-    // а если браузер её не дал — ссылка с target=_blank; саму страницу «Пульса» не трогаем никогда.
+    // Пульса на внешний сайт (вкладка открывалась, а приложение пропадало). Теперь: новая вкладка без связи с нашей,
+    // а если браузер её не дал — ссылка с target=_blank; саму страницу Пульса не трогаем никогда.
     var w = null; try { w = window.open(u, '_blank'); } catch (e) {}
     if (w) { try { w.opener = null; } catch (e) {} return Promise.resolve(true); }
     try { var a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; document.body.appendChild(a); a.click(); a.remove(); return Promise.resolve(true); } catch (e) { return Promise.resolve(false); }
@@ -140,7 +140,7 @@
   P.setFit = function () {}; P.getFit = function () { return false; }; P.fitZoom = function () { return 1; };
   P.miniOpen = function () { return Promise.resolve({ ok: false, error: 'В веб-версии мини-плеер — внизу экрана' }); };
   P.miniState = function () {}; P.onMiniCmd = function () { return function () {}; }; P.showMain = function () {};
-  // ключи аккаунта «Пульса» (друзья, чаты): в этом браузере
+  // ключи аккаунта Пульса (друзья, чаты): в этом браузере
   var SK = 'pulse.web.social';
   P.socialGet = function () { try { return Promise.resolve(JSON.parse(localStorage.getItem(SK) || '{}')); } catch (e) { return Promise.resolve({}); } };
   P.socialSet = function (p) { return P.socialGet().then(function (o) { var n = Object.assign({}, o, p || {}); Object.keys(n).forEach(function (k) { if (n[k] == null) delete n[k]; }); try { localStorage.setItem(SK, JSON.stringify(n)); } catch (e) {} return n; }); };

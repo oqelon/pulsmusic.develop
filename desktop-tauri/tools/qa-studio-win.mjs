@@ -1,4 +1,4 @@
-// «Пульс Studio» в НАСТОЯЩЕЙ программе на Windows (WebView2, порт отладки 9222): своя музыка с обложками.
+// Пульс Studio в НАСТОЯЩЕЙ программе на Windows (WebView2, порт отладки 9222): своя музыка с обложками.
 //   node qa-studio-win.mjs <папка с альбомом> <отдельный файл>
 // Итог — строки STUDIO ok/НЕТ; хотя бы одно «НЕТ» — код выхода 1. Снимки — строками SHOT.
 import { chromium } from 'playwright-core';
@@ -17,7 +17,7 @@ ok('добавлены папка и файл', (await inv('local_add', { paths:
 let L = null; for (let i = 0; i < 40; i++) { L = await inv('local_list'); if (L.tracks.length >= 2 && !L.scanning) break; await sleep(500); }
 ok('треки разобраны', L.tracks.length >= 2, String(L.tracks.length)); ok('у каждого трека есть обложка', L.tracks.every((t) => t.cover), JSON.stringify(L.tracks.map((t) => [t.title, t.cover, t.coverBig])));
 ok('большая обложка уменьшена для списка', L.tracks.some((t) => t.cover && t.coverBig && t.cover !== t.coverBig));
-ok('открылась Studio', (await press(/^(Открыть «Пульс Studio»|Пульс Studio)$/)) && (await page.evaluate(() => !!document.querySelector('.studio'))));
+ok('открылась Studio', (await press(/^(Открыть Пульс Studio|Пульс Studio)$/)) && (await page.evaluate(() => !!document.querySelector('.studio'))));
 await press(/^Медиатека$/, '.sn-t'); await sleep(1500);
 const imgs = (s) => page.evaluate((s) => [...document.querySelectorAll(s)].map((i) => i.naturalWidth + ' ' + i.currentSrc), s);
 let im = await imgs('.lm-cv img'); ok('обложки в медиатеке', im.length >= 2 && im.every((x) => !x.startsWith('0 ')), im.join(', ')); await shot('медиатека');
@@ -35,6 +35,8 @@ for (let i = 0; i < 24 && !(im = await imgs('.topbar .isl img')).some((x) => !x.
   const r3 = await call('coverReset', t0.id, 'f'), r4 = await call('coverReset', t0.id, 'b'); await sleep(700); const t2 = await get(); ok('прежние обложки вернулись', t2.cover === t0.cover && !t2.coverBack, r3 + r4);
   const r5 = await call('coverSet', t0.id, 'f', await pic('#0a3'), true); await sleep(700); const { readdirSync } = await import('node:fs'); console.log('STUDIO папка', readdirSync(DIR).join(', ')); ok('обложка записана в папку', readdirSync(DIR).length === 3, r5);
   const r6 = await call('coverReset', t0.id, 'f'); await sleep(700); console.log('STUDIO папка после возврата', readdirSync(DIR).join(', ')); ok('папка как была', readdirSync(DIR).length === 2 && readdirSync(DIR).includes('folder.png'), r6); }
+// запасной <audio> (отрывки викторины): на Windows адрес идёт через http://….localhost — должен открыться и играть
+{ const id = (await inv('local_list')).tracks[0].id; const r = await page.evaluate(async (id) => { const a = new Audio('http://pulsefile.localhost/a/' + id); a.volume = 0.01; const e = await Promise.race([a.play().then(() => 'играет', (x) => 'сбой ' + x.name + ' ' + (a.error ? a.error.code : '')), new Promise((f) => setTimeout(() => f('нет ответа'), 8000))]); await new Promise((f) => setTimeout(f, 700)); const t = a.currentTime; a.pause(); return [e, t, a.duration]; }, id); ok('запасной звук через <audio>', r[0] === 'играет' && r[1] > 0, JSON.stringify(r)); }
 await press(/^Запись$/, '.sn-t'); await sleep(1200); ok('значки окна тёмные на светлом', await page.evaluate(() => document.documentElement.classList.contains('st-light'))); ok('окно записи', await page.evaluate(() => !!document.querySelector('.rc'))); await shot('запись');
 const csp = errs.filter((e) => /pulsefile|Content Security/.test(e)); ok('окно не запрещает свои обложки', !csp.length, csp.slice(0, 2).join(' | '));
 console.log('STUDIO прочие ошибки', JSON.stringify(errs.slice(0, 8)));

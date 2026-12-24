@@ -1,4 +1,4 @@
-// window.pulse для Tauri — то же, что preload.js давал окну в Electron-версии, чтобы интерфейс «Пульса» работал без
+// window.pulse для Tauri — то же, что preload.js давал окну в Electron-версии, чтобы интерфейс Пульса работал без
 // изменений. Яндекс: тот же yandex.js (PulseYandex, собирается из выпущенного файла с заменой Node-частей, см.
 // build.mjs), запросы — через tauri-plugin-http, ссылки на звук — в pulseya:// (Rust).
 // Токен: хранится в Связке ключей macOS (команда token_set), при открытии окна программа один раз передаёт его сюда
@@ -65,7 +65,7 @@
   var ya = PulseYandex;
   var MAC = /Mac OS X|Macintosh/.test(navigator.userAgent || '');
   var WIN = /Windows/.test(navigator.userAgent || '');
-  // Android-приложение «Пульса» (то же окно интерфейса, раскладка для телефона — app/mobile.js)
+  // Android-приложение Пульса (то же окно интерфейса, раскладка для телефона — app/mobile.js)
   var ANDROID = /Android/i.test(navigator.userAgent || '');
 
   // данные прежних тестовых сборок (демо-треки этапов 2–3) — не настоящие, убираем один раз,
@@ -286,7 +286,7 @@
     if (!TW || !TV || !TV.getCurrentWebview) { P.setFit = function () {}; P.getFit = function () { return false; }; return; }
     var w = TW.getCurrentWindow(), wv = TV.getCurrentWebview();
     // 24.12 свёрнутое окно Windows называет крошечный размер (вплоть до 0×0): масштаб ужимался до 0,2, и при разворачивании
-    // на миг появлялся уменьшенный «Пульс». Меньше наименьшего размера окна не бывает — такой размер пропускаем.
+    // на миг появлялся уменьшенный Пульс. Меньше наименьшего размера окна не бывает — такой размер пропускаем.
     // С этой сборки масштаб ставит сама программа, вместе с размером окна (fit_set в lib.rs): кадра со старым масштабом нет
     var native = false;
     window.__pulseFit = function (z) { if (z > 0) { cur = z; setPz(z); } };   // зовёт программа, когда сменила масштаб
@@ -309,7 +309,7 @@
   // как app:version в Electron — функция, возвращающая обещание (Program.jsx вызывает window.pulse.version())
   P.version = function () { return invoke('app_version').catch(function () { return { version: '0.38.0 (Tauri)' }; }); };
   P.initialToken = token0;
-  // аккаунт «Пульса» (друзья, чаты, «Искра»): ключи — в Связке ключей программы (как social.bin в Electron)
+  // аккаунт Пульса (друзья, чаты, Искра): ключи — в Связке ключей программы (как social.bin в Electron)
   P.socialGet = function () { return invoke('social_get'); };
   P.socialSet = function (p) { return invoke('social_set', { patch: p || {} }); };
   // 0.44.1 прежние ключи этого компьютера — открыть старые сообщения (на Mac может спросить пароль Связки ключей)
@@ -339,7 +339,7 @@
       dropAt = Date.now(); dropPaths = ps;
       // открыта «Запись CD» — файлы идут в список диска, а не в «Мою музыку»: окну передаём обычное событие drop
       // (страница сама вызовет cd.addFiles, пути возьмутся отсюда)
-      // 23.12 окно записи теперь внутри «Пульс Studio» (.rc) — считается открытым, только если его видно на экране
+      // 23.12 окно записи теперь внутри Пульс Studio (.rc) — считается открытым, только если его видно на экране
       // 24.12 открыто «Оформить альбом» — картинка становится обложкой, а не ищется как музыка
       if (document.querySelector('.dc-b') && ps.some(function (p) { return /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(p); })) { var pic = ps.filter(function (p) { return /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(p); })[0]; invoke('local_pic_read', { path: pic }).then(function (b) { document.dispatchEvent(new CustomEvent('pulse-pic', { detail: b })); }, function (x) { document.dispatchEvent(new CustomEvent('pulse-pic', { detail: '', bubbles: false })); enote('local', 'картинка: ' + x); }); return; }
       var cdp = document.querySelector('.cd-page') || document.querySelector('.rc');
@@ -430,7 +430,7 @@
   P.perfUnsafe = function () { return invoke('perf_unsafe').catch(function () { return false; }); };
   P.relaunch = function () { return invoke('perf_relaunch').catch(function () {}); };
   P.audioCors = function (u) { return invoke('audio_cors', { url: String(u || '') }).catch(function () { return false; }); };
-  // 0.61 вход через Яндекс не сохранился — сказать человеку (окно «Пульса» при этом остаётся открытым)
+  // 0.61 вход через Яндекс не сохранился — сказать человеку (окно Пульса при этом остаётся открытым)
   try { listen('pulse-login', function (v) { if (v && v.ok === false) { try { window.dispatchEvent(new CustomEvent('pulse:msg', { detail: String(v.error || 'Вход не завершился — попробуйте ещё раз') })); } catch (e) {} } }); } catch (e) {}
   P.onPower = function (cb) { return listen('pulse-power', function (v) { cb(!!v); }); };
   // запись CD и «WAV для CD»: звук кусками — сырыми байтами (без перевода в JSON)
@@ -474,14 +474,14 @@
       try { new MutationObserver(function () { if (!queued) { queued = true; requestAnimationFrame(mark); } }).observe(document.documentElement, { childList: true, subtree: true }); } catch (x) {}
       if (!WIN) return;
       var w = win(); if (!w || !document.head || !document.body) return;
-      // 0.62 значки — SVG, а не шрифт Segoe: стили «Пульса» задают шрифт всем кнопкам (html.mk button), и значки из
+      // 0.62 значки — SVG, а не шрифт Segoe: стили Пульса задают шрифт всем кнопкам (html.mk button), и значки из
       // Segoe Fluent Icons / MDL2 превращались в пустые квадраты или «плыли». Плюс полный сброс чужих правил (нажатие
       // не сжимает кнопку, нет скруглений и теней), цвета — по теме: тёмная — светлые значки, светлая — тёмные
       var css = document.createElement('style');
       var B0 = 'body .pulse-cap>button.pc', B = 'html ' + B0;
       css.textContent = 'html body .pulse-cap{position:fixed!important;top:0!important;right:0!important;height:calc(40px / var(--pz,1))!important;display:flex!important;z-index:2147483000!important;-webkit-app-region:no-drag;user-select:none;-webkit-user-select:none;pointer-events:auto}' +
         B + '{all:unset;box-sizing:border-box!important;position:relative!important;width:calc(46px / var(--pz,1))!important;height:calc(40px / var(--pz,1))!important;display:flex!important;align-items:center!important;justify-content:center!important;color:#e4e4e8!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;transform:none!important;cursor:default!important;transition:background-color .1s linear,color .1s linear!important}' +
-        B + '::before,' + B + '::after{content:none!important;display:none!important}' +   // стеклянный блик кнопок «Пульса» (::after) сюда не нужен
+        B + '::before,' + B + '::after{content:none!important;display:none!important}' +   // стеклянный блик кнопок Пульса (::after) сюда не нужен
         B + ' svg{width:calc(10px / var(--pz,1));height:calc(10px / var(--pz,1));display:block;overflow:visible;shape-rendering:crispEdges;pointer-events:none}' +
         B + ' svg *{fill:none;stroke:currentColor;stroke-width:1;vector-effect:non-scaling-stroke}' +
         B + ':hover{background:rgba(255,255,255,.08)!important;color:#fff!important}' + B + ':active{background:rgba(255,255,255,.05)!important;transform:none!important}' +
@@ -494,7 +494,7 @@
         'html.mkl ' + B0 + ':hover{background:rgba(0,0,0,.06)!important;color:#000!important}html.mkl ' + B0 + ':active{background:rgba(0,0,0,.04)!important}' +
         'html.mkl ' + B0 + '.x:hover{background:#c42b1c!important;color:#fff!important}html.mkl ' + B0 + '.x:hover svg{filter:none}' +
         'html.mkl.pulse-blur ' + B0 + ':not(:hover){color:rgba(27,27,31,.45)!important}';
-      // 23.12 «Пульс Studio»: комната, проигрыватели и запись — светлые, белые значки там пропадали (класс ставит StudioNav)
+      // 23.12 Пульс Studio: комната, проигрыватели и запись — светлые, белые значки там пропадали (класс ставит StudioNav)
       css.textContent += css.textContent.slice(css.textContent.indexOf('html.mkl ')).replace(/html\.mkl/g, 'html.st-light');
       document.head.appendChild(css);
       var box = document.createElement('div'); box.className = 'pulse-cap'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Окно');
@@ -520,7 +520,7 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   })();
   // 0.44.1 системное меню правой кнопки (в нём «Перезагрузить», «Проверить элемент») — только в полях ввода: там нужны
-  // «Вырезать / Копировать / Вставить». Свои меню «Пульса» (треки, альбомы) работают как раньше
+  // «Вырезать / Копировать / Вставить». Свои меню Пульса (треки, альбомы) работают как раньше
   if (document.addEventListener) document.addEventListener('contextmenu', function (e) {
     var t = e.target, ed = t && t.closest && t.closest('input, textarea, [contenteditable=""], [contenteditable="true"]');
     if (!ed) e.preventDefault();
@@ -556,7 +556,7 @@
 
   // 0.62 станция настроения Яндекса (подборка, размеченная по настроению) — для фильтров «Моего пульса».
   // Какие станции есть, узнаём у самого Яндекса (/rotor/stations/list) — по типу «mood» и тегу, иначе по названию;
-  // нет подходящей — пусто, и «Пульс» берёт настроение из волны и своей проверки жанров.
+  // нет подходящей — пусто, и Пульс берёт настроение из волны и своей проверки жанров.
   var moodTags = { calm: [/^calm/, /relax/, /^dream/, /спокой/i], sad: [/^sad/, /lonel/, /грус/i], active: [/^energ/, /^active/, /^power/, /бодр|энерг/i], fun: [/^happy/, /^fun/, /^party/, /весел|весёл/i] };
   var stList = null, stAt = 0;
   function yaJson(path, t) {
@@ -724,8 +724,8 @@
       if (ch && has) send();
     };
     P.onMediaAction = function (f) { extraH = typeof f === 'function' ? f : null; };
-    // 14.12 уведомления о сообщениях, заявках, «Искре» и обновлениях (Kotlin: Notifier, Push, Chat).
-    // pushCfg — вход в аккаунт «Пульса» для уведомлений, когда окна нет (ответ из шторки, Firebase); notify — показать
+    // 14.12 уведомления о сообщениях, заявках, Искре и обновлениях (Kotlin: Notifier, Push, Chat).
+    // pushCfg — вход в аккаунт Пульса для уведомлений, когда окна нет (ответ из шторки, Firebase); notify — показать
     // уведомление, пока окно живо, но свёрнуто. Нажали на уведомление — Android передаёт, куда перейти (__pulseOpenNotif):
     // «нет» — интерфейс ещё не готов, Android повторит через секунду
     P.pushCfg = function (o) { return mob('pushcfg', o || {}).catch(function (e) { enote('android', 'уведомления: ' + e); return null; }); };

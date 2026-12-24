@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 // ════════════════════════════ Discord ════════════════════════════
 // Связь — только с приложением Discord на этом же компьютере, через его локальный канал ($TMPDIR/discord-ipc-N).
-// Ни входа в Discord, ни токенов. Номер приложения «Пульс» в Discord (Application ID) — из /s/config сервера «Пульса».
+// Ни входа в Discord, ни токенов. Номер приложения Пульс в Discord (Application ID) — из /s/config сервера Пульса.
 // Обновления не чаще раза в 1,5 с; Discord не запущен — тихо пробуем раз в 20 с, пока статус включён.
 
 const SITE: &str = "https://oqelon.github.io/pulsmusic.develop/pc/";
@@ -37,7 +37,7 @@ pub fn activity(t: &Value, legacy: bool) -> Option<Value> {
     let album = t["album"].as_str().filter(|s| !s.is_empty()).unwrap_or(title);
     let mut a = json!({ "type": 2, "details": pad(title, 128), "state": pad(artist, 128), "instance": false,
         "assets": { "large_image": cover, "large_text": pad(album, 128), "small_image": ICON, "small_text": "Пульс" },
-        "buttons": [{ "label": "Скачать «Пульс»", "url": SITE }] });
+        "buttons": [{ "label": "Скачать Пульс", "url": SITE }] });
     if !legacy { a["status_display_type"] = json!(1); }
     let digits = |v: &Value| { let s = match v { Value::String(s) => s.clone(), Value::Number(n) => n.to_string(), _ => String::new() }; if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) { Some(s) } else { None } };
     if let Some(y) = digits(&t["yid"]) {
@@ -192,7 +192,7 @@ pub fn discord_start(app: tauri::AppHandle, social_url: &'static str) {
     let a = app.clone();
     let emit: Box<dyn Fn(&str) + Send> = Box::new(move |s: &str| { let _ = tauri::Emitter::emit(&a, "pulse-discord", s); });
     let _ = std::thread::Builder::new().name("pulse-discord".into()).spawn(move || discord_loop(rx, emit));
-    // номер приложения в Discord — с сервера «Пульса», раз в 6 часов
+    // номер приложения в Discord — с сервера Пульса, раз в 6 часов
     tauri::async_runtime::spawn(async move {
         loop {
             if let Ok(c) = reqwest::Client::new().get(format!("{social_url}/s/config")).timeout(Duration::from_secs(10)).send().await {
@@ -213,7 +213,7 @@ pub fn discord_state() -> String { DC.get().map(|d| d.state.lock().map(|g| g.clo
 async fn tokio_sleep(ms: u64) { let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(Duration::from_millis(ms))).await; }
 
 // ════════════════════════════ «Сейчас онлайн» ════════════════════════════
-// Раз в 5 минут программа отмечается на счётчике: только случайный номер этой копии «Пульса» и слово 'pc'.
+// Раз в 5 минут программа отмечается на счётчике: только случайный номер этой копии Пульса и слово 'pc'.
 // Номер — тот же, что у Electron-версии на этом компьютере (если он есть), чтобы одна копия не считалась дважды.
 // Адрес счётчика — поле online в latest.json обновлений.
 

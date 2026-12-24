@@ -1,4 +1,4 @@
-// Сборка веб-версии «Пульса» (pulsmusic.ru/web) — та же сборка интерфейса, что у программы (app-dist.zip),
+// Сборка веб-версии Пульса (pulsmusic.ru/web) — та же сборка интерфейса, что у программы (app-dist.zip),
 // плюс веб-мост (bridge/web-bridge.js), страница, manifest, Service Worker и значки из web/.
 //   node tools/build-web.mjs <папка результата> [версия yandex.js, по умолчанию 0.38.0]
 // Перед этим: node tools/build-ui.mjs <папка pulse-desktop> (обновляет app-dist.zip).

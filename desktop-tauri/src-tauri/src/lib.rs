@@ -1,15 +1,15 @@
 // Пульс на Tauri 2 — ТЕСТОВАЯ сборка (миграция с Electron).
 //
 // Этап 2: окно «Лаборатория звука» и схема pulsetest:// (тестовые файлы) — проверка звука WebKit на macOS.
-// Этап 3: звук «Пульса» отдаёт Rust, а не Node:
+// Этап 3: звук Пульса отдаёт Rust, а не Node:
 //  • pulseya://s/<id>  — звук Яндекса: запрос к серверу кусками, расшифровка FLAC (AES-CTR) на лету (yastream.rs);
 //  • pulsefile://a/<id> и pulsefile://c/<id> — свои файлы и обложки, в том числе кусок образа диска как WAV (localfile.rs).
-// Этап 4: окно «Пульс» — интерфейс 0.38.0 без изменений и настоящий Яндекс: тот же yandex.js в окне (мост
+// Этап 4: окно Пульс — интерфейс 0.38.0 без изменений и настоящий Яндекс: тот же yandex.js в окне (мост
 // pulse-bridge.js, запросы через tauri-plugin-http), ссылки на звук — в pulseya://, токен — в Связке ключей.
 //
 // Чего здесь ещё нет (следующие этапы): перенос данных (этап 5), разбор своих папок,
 // CD, Discord, обновления (этап 6). Данные этой сборки хранятся отдельно (ru.pulse.desktop.tauritest) — обычный
-// «Пульс» на Electron, его настройки, лайки и токен она не видит и не трогает.
+// Пульс на Electron, его настройки, лайки и токен она не видит и не трогает.
 
 mod apewv;
 #[cfg(desktop)]
@@ -49,7 +49,7 @@ use tauri_plugin_dialog::DialogExt;
 
 // токен Яндекса — в Связке ключей macOS (Windows: диспетчер учётных данных), отдельно от Electron-версии
 /// выпускная сборка (при сборке задан PULSE_RELEASE): без «Лаборатории», тестовых файлов и тестового канала
-/// обновлений; окно «Пульса» открывается сразу. Тестовые сборки — как раньше.
+/// обновлений; окно Пульса открывается сразу. Тестовые сборки — как раньше.
 pub const RELEASE: bool = option_env!("PULSE_RELEASE").is_some();
 const KEY_USER: &str = "yandex-token";
 const CHUNK: u64 = 4 * 1024 * 1024;
@@ -216,7 +216,7 @@ fn ya_add(urls: Vec<String>, key: Option<String>, codec: Option<String>) -> Resu
 #[tauri::command]
 fn ya_fmt(url: String) -> Option<yastream::Fmt> { yastream::fmt_of(&url) }
 
-// тестовые потоки «Яндекса» для лаборатории
+// тестовые потоки Яндекса для лаборатории
 #[tauri::command]
 fn lab_streams() -> Vec<serde_json::Value> {
     lab::STREAMS.iter().map(|s| serde_json::json!({ "id": s.id, "name": s.name, "url": format!("pulseya://s/{}", s.id), "plain": s.plain, "encrypted": s.key.is_some(), "chunk": s.chunk, "diag": s.diag })).collect()
@@ -226,7 +226,7 @@ fn lab_streams() -> Vec<serde_json::Value> {
 #[tauri::command]
 fn lab_ya_log(id: String) -> Vec<yastream::LogRow> { yastream::log_of(&id) }
 
-// последние треки Яндекса, которые играл «Пульс» (опыт с перемоткой в лаборатории)
+// последние треки Яндекса, которые играл Пульс (опыт с перемоткой в лаборатории)
 #[tauri::command]
 fn lab_ya_recent() -> Vec<String> { yastream::recent(3) }
 
@@ -245,8 +245,8 @@ fn token_from_url(u: &str) -> Option<String> {
 // Вход в Яндекс прямо в программе: окно с той же страницей oauth.yandex.ru, что открывалась в браузере (тот же
 // client_id). Когда Яндекс возвращает на адрес с access_token, программа сама забирает токен — копировать и вставлять
 // ничего не нужно. Окно входа — обычная страница Яндекса, доступа к программе у неё нет; токен сохраняется в
-// Связку ключей, окно «Пульса» открывается заново и входит с ним.
-// 0.61 Причина вылета после входа: окно «Пульса» пересоздаётся (токен передаётся в окно только при его открытии),
+// Связку ключей, окно Пульса открывается заново и входит с ним.
+// 0.61 Причина вылета после входа: окно Пульса пересоздаётся (токен передаётся в окно только при его открытии),
 // а между закрытием старого и открытием нового у программы не оставалось ни одного окна — Tauri в этот момент
 // завершает программу (ExitRequested без кода), и новое окно уже не открывалось. Теперь на время пересоздания
 // выход отменяется (RELOGIN, см. run()), токен сохраняется не в обработчике навигации (там нельзя долго ждать —
@@ -277,7 +277,7 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
 #[cfg(mobile)]
 #[tauri::command]
 async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
-    let w = app.get_webview_window("main").ok_or("окно «Пульса» не найдено")?;
+    let w = app.get_webview_window("main").ok_or("окно Пульса не найдено")?;
     if let Ok(u) = w.url() { if let Ok(mut g) = APP_URL.lock() { *g = Some(format!("{}://{}", u.scheme(), u.host_str().unwrap_or("tauri.localhost"))); } }
     MLOGIN.store(true, Ordering::SeqCst);
     let url = "https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d".parse::<tauri::Url>().map_err(|e| e.to_string())?;
@@ -320,7 +320,7 @@ async fn finish_login(app: tauri::AppHandle, t: String) {
     let a = app.clone();
     let saved = tauri::async_runtime::spawn_blocking(move || token_set(a, t)).await.map(|r| r.is_ok()).unwrap_or(false);
     if !saved {
-        // не сохранился — окно «Пульса» остаётся, человеку — понятное сообщение (без подробностей об ошибке)
+        // не сохранился — окно Пульса остаётся, человеку — понятное сообщение (без подробностей об ошибке)
         if let Some(w) = app.get_webview_window("login") { let _ = w.close(); }
         let _ = tauri::Emitter::emit(&app, "pulse-login", serde_json::json!({ "ok": false, "error": "Не удалось сохранить вход на этом компьютере. Попробуйте ещё раз" }));
         return;
@@ -355,7 +355,7 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
         // 0.63 интерфейс масштабируется под окно (мост: масштаб страницы), поэтому окно может быть и маленьким
         .min_inner_size(480.0, 300.0)
         .initialization_script(format!("window.__PULSE_TOKEN__ = {tok}; window.__PULSE_TOKEN_INFO__ = {info}; {mig}"))
-        // как hardenWindow в Electron-версии (security.js): окно «Пульса» никуда не уходит со своей страницы —
+        // как hardenWindow в Electron-версии (security.js): окно Пульса никуда не уходит со своей страницы —
         // случайный переход (перетащенная картинка, ссылка) перезагрузил бы интерфейс. Ссылки наружу — в браузер.
         .on_navigation({ let h = app.clone(); move |u| nav_guard(&h, u) })
         // 0.44.1 инструменты разработчика в выпуске закрыты: правой кнопкой не открыть «Проверить элемент» (там видны код
@@ -608,7 +608,7 @@ async fn reopen_ui(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command(async)] fn migrate_status(app: tauri::AppHandle) -> serde_json::Value { migrate::status(&app) }
 #[tauri::command] fn migrate_applied(app: tauri::AppHandle, stamp: String, before: String, n: u64, bad: Vec<String>) -> Result<(), String> { migrate::applied(&app, stamp, before, n, bad) }
 #[tauri::command] fn migrate_restored(app: tauri::AppHandle) -> Result<(), String> { migrate::restored(&app) }
-/// «Перенести заново»: новая копия и чтение Electron, окно «Пульса» открывается заново и получает данные
+/// «Перенести заново»: новая копия и чтение Electron, окно Пульса открывается заново и получает данные
 #[tauri::command]
 async fn migrate_rerun(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     let a = app.clone();
@@ -624,7 +624,7 @@ async fn migrate_restore(app: tauri::AppHandle) -> Result<serde_json::Value, Str
     reopen_ui(app).await?;
     Ok(r)
 }
-// аккаунт «Пульса» (друзья, чаты, «Искра») — как social:get / social:set в Electron-версии (main.js)
+// аккаунт Пульса (друзья, чаты, Искра) — как social:get / social:set в Electron-версии (main.js)
 const SOCIAL_URL: &str = "https://pulse-online.pulsmusic.workers.dev";
 #[tauri::command(async)]
 fn social_get(app: tauri::AppHandle) -> serde_json::Value {
@@ -1081,7 +1081,7 @@ fn cdw_reveal(p: String) -> bool {
 #[tauri::command] fn discord_state() -> String { extras::discord_state() }
 #[tauri::command] async fn online_get() -> serde_json::Value { extras::online_count().await }
 #[tauri::command] async fn dev_unlock(pw: String) -> serde_json::Value { tauri::async_runtime::spawn_blocking(move || extras::dev_unlock(&pw)).await.unwrap_or_else(|_| serde_json::json!({ "ok": false })) }
-/// окно «Пульса» с инструментами разработчика (в выпуске — только после пароля разработчика)
+/// окно Пульса с инструментами разработчика (в выпуске — только после пароля разработчика)
 static DEVTOOLS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[tauri::command]
 async fn dev_devtools(app: tauri::AppHandle, window: tauri::WebviewWindow) -> serde_json::Value {
@@ -1187,7 +1187,7 @@ pub fn run() {
             tauri::RunEvent::Exit => { cd::on_exit(); updater::on_exit(); }
             // окна закрылись сами (не «Выход» из меню): если это пересоздание окна после входа — не выходим
             tauri::RunEvent::ExitRequested { code: None, api, .. } if RELOGIN.load(Ordering::SeqCst) => api.prevent_exit(),
-            // нажали на значок в Dock, а окна нет — открыть «Пульс» (в тестовой сборке окно открывается из лаборатории)
+            // нажали на значок в Dock, а окна нет — открыть Пульс (в тестовой сборке окно открывается из лаборатории)
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { has_visible_windows: false, .. } if RELEASE => { let h = app.clone(); tauri::async_runtime::spawn(async move { let _ = open_ui(h).await; }); }
             _ => {}

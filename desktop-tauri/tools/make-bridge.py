@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Переходное обновление обычного «Пульса» (Electron) на Tauri-версию: pulse-app-<версия>.zip.
+"""Переходное обновление обычного Пульса (Electron) на Tauri-версию: pulse-app-<версия>.zip.
 
 Пакет = выпущенный pulse-app-0.38.0.zip, в котором заменён updater.js (electron-bridge/updater.js — блок «переход на
 Tauri-версию») и версия в package.json. Больше ничего не меняется: интерфейс и остальные файлы — как в 0.38.0.
