@@ -34,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=""
-          for d in $(ls -d updates/*/ 2>/dev/null | xargs -n1 basename | sort -V); do
+          for d in $(ls -d updates/[0-9]*/ 2>/dev/null | xargs -n1 basename | sort -V); do
             gh release view "v$d" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || VER="$d"
           done
           echo "Новая версия: ${VER:-нет}"
