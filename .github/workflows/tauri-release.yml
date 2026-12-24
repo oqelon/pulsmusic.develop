@@ -20,7 +20,6 @@ jobs:
         include:
           - { os: macos-latest, target: aarch64-apple-darwin, out: Pulse-Mac-Apple-M.zip, kind: mac }
           - { os: macos-latest, target: x86_64-apple-darwin, out: Pulse-Mac-Intel.zip, kind: mac }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, out: Pulse-Windows-Setup.exe, kind: win }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     defaults:
@@ -97,6 +96,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(tr -d ' \r\n' < desktop-tauri/RELEASE)
+          # 0.90.1 — выпуск только для Mac: файлы Windows и Android остаются от 0.90.0 (ссылки сайта ведут на последний релиз)
+          gh release download v0.90.0 -R "$GITHUB_REPOSITORY" -p 'Pulse-Windows-Setup.exe' -p 'Pulse-Android-*' -D out
           ls -la out
           sha256sum out/*
           gh release create "v$VER" out/* -R "$GITHUB_REPOSITORY" --latest=false --target "$GITHUB_SHA" --title "Пульс $VER — версия Альфа" --notes "Пульс $VER — версия Альфа." \

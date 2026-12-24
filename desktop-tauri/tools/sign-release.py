@@ -15,6 +15,10 @@ import hashlib, json, os, subprocess, sys, datetime
 
 ver, key, repo_dir = sys.argv[1], sys.argv[2], sys.argv[3]
 live = "--live" in sys.argv
+# --mac-only <версия>: выпуск только для Mac. Файлы Windows и Android в релизе — от прошлой версии, и поле shell говорит
+# программам на этих системах, что нового для них нет. updates/latest.json при этом не трогаем: по нему Android шлёт «Вышел Пульс»
+only = sys.argv[sys.argv.index("--mac-only") + 1] if "--mac-only" in sys.argv else None
+assert not (only and live), "--mac-only и --live вместе нельзя"
 REPO = "oqelon/pulsmusic.develop"
 PKG = f"https://github.com/{REPO}/releases/download/v{ver}/"
 here = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +38,10 @@ def asset(name):
     return {"url": PKG + name, "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}
 
 NOTES = {
+    "0.90.1": ["Mac: Пульс Studio больше не подвешивает систему — полка с винилом и ящик с CD теперь рисуются намного легче, вид остался прежним",
+               "Mac: Studio отзывается на нажатия сразу после входа",
+               "Mac: окно разворачивается на весь экран без повторной отрисовки обложек",
+               "Кассета крутится в правильную сторону, как настоящая"],
     "0.90.0": ["Пульс Studio на компьютере — новое пространство для своей музыки: комната, пять проигрывателей (винил, CD, кассета, мини-диск и карманный), полка с 3D-альбомами, которые можно взять в руки, свои обложки и стикеры, запись CD и три журнала о музыке 80-х, 90-х и 2000-х",
                "Новый экран входа: на компьютере вход — одна кнопка, без копирования адреса",
                "Перестановка треков и плейлистов перетаскиванием: на компьютере мышью, на телефоне — подержать и вести",
@@ -107,6 +115,7 @@ for arch, name in (("arm64", "Pulse-Mac-Apple-M.zip"), ("x64", "Pulse-Mac-Intel.
     a = asset(name); a["sig"] = sign("\n".join(["PULSE-MAC-V1", ver, arch, a["sha256"], str(a["size"])])); mac[arch] = a
 win = {"version": ver, "engine": "tauri"}
 a = asset("Pulse-Windows-Setup.exe"); a["sig"] = sign("\n".join(["PULSE-WIN-V1", ver, "x64", a["sha256"], str(a["size"])])); win["x64"] = a
+if only: a["shell"] = only
 json.dump(mac, open(os.path.join(out, "mac.json"), "w"), indent=2)
 json.dump(win, open(os.path.join(out, "win.json"), "w"), indent=2)
 # Android: APK подписан ключом приложения вне GitHub (tools/android-sign.sh) и добавлен в релиз; без них — пропускаем
@@ -116,7 +125,7 @@ for arch, name in (("arm64", "Pulse-Android-arm64.apk"), ("x64", "Pulse-Android-
     if name in rel_names:
         a = asset(name); a["sig"] = sign("\n".join(["PULSE-APK-V1", ver, arch, a["sha256"], str(a["size"])])); apk[arch] = a
 if "arm64" in apk:
-    apk["shell"] = ver
+    apk["shell"] = only or ver
     json.dump(apk, open(os.path.join(out, "android.json"), "w"), indent=2)
     print("android.json:", ", ".join(k for k in ("arm64", "x64") if k in apk))
 else:
