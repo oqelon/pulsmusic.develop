@@ -1,0 +1,18 @@
+{
+  "version": "0.90.1",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.90.1/pulse-app-0.90.1.zip",
+  "sha256": "3666e3601222b2ff8d54d66a644e951000cbab2471208ce32bdeb9912b6d9727",
+  "size": 1155194,
+  "minElectron": "33.2.1",
+  "date": "2026-12-24",
+  "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
+  "notes": [
+    "Mac: Пульс Studio больше не подвешивает систему — полка с винилом и ящик с CD теперь рисуются намного легче, вид остался прежним",
+    "Mac: Studio отзывается на нажатия сразу после входа",
+    "Mac: окно разворачивается на весь экран без повторной отрисовки обложек",
+    "Кассета крутится в правильную сторону, как настоящая"
+  ],
+  "engine": "tauri",
+  "online": "https://pulse-online.pulsmusic.workers.dev",
+  "sig": "Khpo+ADmlNapmLnYW8SGINxw4qUbufk8mb5iPvRwtuSX5fbVf9oR4OWkj9VxSvylsIPfl8X2paCRfoZAfU19Ag=="
+}
