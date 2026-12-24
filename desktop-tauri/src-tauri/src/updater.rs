@@ -194,7 +194,7 @@ async fn check_native(cur: String, shell: &str) -> Result<Value, String> {
     let mut need_installer = false;
     if avail {
         if cfg!(any(target_os = "macos", target_os = "windows", target_os = "android")) {
-            match mac_entry(&m, key, is_test).await { Ok(a) if a["shell"].as_str().map_or(false, |s| !newer(s, shell)) => avail = false, Ok(a) => size = num(&a, "size"), Err(e) => { need_installer = true; why = e; } }
+            match mac_entry(&m, key, is_test).await { Ok(a) if a["shell"].as_str().map_or(false, |s| !newer(s, shell)) => avail = false, Ok(a) => size = num(&a, "size"), Err(e) => return Err(e) }   // сборки нет или запись не скачалась — это не «нужен новый установщик»
         } else { need_installer = true; why = "Обновление по воздуху на этой системе не поддерживается".into(); }
     }
     let ready = st().staged.as_ref().map_or(false, |s| s.version == sv(&m, "version") && (!is_test || s.build == num(&m, "build")));

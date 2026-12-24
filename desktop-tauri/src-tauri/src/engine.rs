@@ -268,6 +268,8 @@ pub struct Shared {
     out_rate: AtomicU32,
     eq: Mutex<EqParams>,
     tap: Mutex<(Vec<f32>, usize)>,
+    /// то же, но левый и правый каналы отдельно — для индикаторов уровня
+    tap_lr: Mutex<(Vec<[f32; 2]>, usize)>,
     device: Mutex<String>,
     device_now: Mutex<String>,
     /// 0.44.1 выбранное устройство не открылось (занято другой программой, отключено) — почему; звук тем временем
@@ -294,6 +296,7 @@ impl Shared {
             out_rate: AtomicU32::new(48000),
             eq: Mutex::new(EqParams { pre: 1.0, ver: 1, ..Default::default() }),
             tap: Mutex::new((vec![0.0; TAP], 0)),
+            tap_lr: Mutex::new((vec![[0.0; 2]; TAP], 0)),
             device: Mutex::new(String::new()),
             device_now: Mutex::new(String::new()),
             dev_err: Mutex::new(String::new()),
@@ -645,6 +648,15 @@ impl Engine {
         let n = n.min(TAP);
         let (b, w) = (&t.0, t.1);
         (0..n).map(|i| b[(w + TAP - n + i) % TAP]).collect()
+    }
+    /// Уровень левого и правого каналов за последние ~50 мс (среднеквадратичный, 0…1).
+    pub fn levels(&self) -> [f32; 2] {
+        let Ok(t) = self.sh.tap_lr.lock() else { return [0.0; 2] };
+        let n = (self.out_rate() as usize / 20).clamp(256, TAP);
+        let (b, w) = (&t.0, t.1);
+        let mut s = [0f64; 2];
+        for i in 0..n { let x = b[(w + TAP - n + i) % TAP]; for c in 0..2 { s[c] += (x[c] as f64) * (x[c] as f64); } }
+        [(s[0] / n as f64).sqrt() as f32, (s[1] / n as f64).sqrt() as f32]
     }
     pub fn out_rate(&self) -> u32 { self.sh.out_rate.load(Ordering::Relaxed) }
     pub fn set_device(&self, name: String) {
@@ -1239,6 +1251,10 @@ impl Master {
         if let Ok(mut t) = sh.tap.try_lock() {
             let (ref mut b, ref mut w) = *t;
             for i in 0..frames { b[*w] = (self.mix[i * 2] + self.mix[i * 2 + 1]) * 0.5; *w = (*w + 1) % TAP; }
+        }
+        if let Ok(mut t) = sh.tap_lr.try_lock() {
+            let (ref mut b, ref mut w) = *t;
+            for i in 0..frames { b[*w] = [self.mix[i * 2], self.mix[i * 2 + 1]]; *w = (*w + 1) % TAP; }
         }
     }
 }
