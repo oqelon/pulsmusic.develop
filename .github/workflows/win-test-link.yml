@@ -11,7 +11,7 @@ permissions:
   actions: read
 env:
   RUN: '51542393620'
-  NUM: '258'
+  NUM: '259'
   SHA: fcd32d4
 jobs:
   link:
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: pulse-tauri-test-win-258
+          name: pulse-tauri-test-win-259
           path: out
           run-id: ${{ env.RUN }}
           github-token: ${{ github.token }}
