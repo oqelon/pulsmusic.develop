@@ -1,0 +1,31 @@
+# Прямая ссылка на тестовые APK (без подписи): берёт готовые файлы из запуска tauri-android и кладёт в предварительный релиз.
+# Нужна, когда за время сборки ветка ушла вперёд и сама сборка релиз создать не смогла. Обновления и сайт его не видят.
+name: Тестовая сборка Android — прямая ссылка
+on:
+  push:
+    branches: [tauri-migration]
+    paths: ['.github/workflows/android-test-link.yml']
+permissions:
+  contents: write
+  actions: read
+env:
+  RUN: '51542393599'
+  NUM: '162'
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pulse-android-*
+          merge-multiple: true
+          path: out
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          find out -type f | head -60
+          mkdir -p up; find out -name '*.apk' -exec cp {} up/ \;; find out -name 'apksigner.jar' -exec cp {} up/ \;; (cd out && find . -name '*.png' | zip -q ../up/shots.zip -@ || true)
+          gh release create "android-test-$NUM" up/* --prerelease --latest=false --target "${{ github.sha }}" --title "Android тест №$NUM" --notes "Тестовая сборка, без подписи."
