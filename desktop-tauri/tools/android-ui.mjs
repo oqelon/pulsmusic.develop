@@ -16,5 +16,5 @@ s = s.replace(/(connect-src [^;"]*)/, (m) => m + add).replace(/(media-src [^;"]*
 if (s === n0) { console.error('CSP не найден в index.html'); process.exit(1); }
 fs.writeFileSync(p, s);
 // 0.90.1 Пульс Studio есть и на телефоне: широкие картинки комнаты и заготовка для ПК ему не нужны
-for (const d of ['room/room.webp', 'room/room-night.webp']) { const f = path.join(dir, d); if (fs.existsSync(f)) fs.rmSync(f); }
+// 24.12 широкие картинки комнаты нужны и на Android: телефон лёжа и планшет
 console.log('ui/ для Android: окно телефона и CSP готовы');
