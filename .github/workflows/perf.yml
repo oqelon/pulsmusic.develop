@@ -3,7 +3,7 @@ on: { push: { branches: [mac-perf-lin] } }
 permissions: { contents: read }
 jobs:
   perf:
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest] } }
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-22.04] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
