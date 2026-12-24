@@ -1,17 +1,17 @@
 name: Замер полки на Mac
-on: { push: { branches: [mac-perf] } }
+on: { push: { branches: [mac-perf-lin] } }
 permissions: { contents: read }
 jobs:
   perf:
-    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
-      - run: npm i --no-audit --no-fund playwright@1.57.0 && npx playwright install webkit
-      - run: bash go.sh
+      - run: npm i --no-audit --no-fund playwright@1.57.0 && npx playwright install --with-deps webkit
+      - run: xvfb-run -a -s "-screen 0 2000x1200x24" bash go.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
