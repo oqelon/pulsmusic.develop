@@ -1,3 +1,4 @@
+await page.addInitScript(()=>{window.__flat=1});await page.reload();await W(3500);
 const PJ=fs.readFileSync(path.join(process.cwd(),'fpsp.js'),'utf8');const old=await page.locator('.pulse-fps').count();await page.evaluate(PJ);if(!old)await page.evaluate(()=>window.__fps());
 await page.evaluate(()=>{window.__ln=[];let was='';setInterval(()=>{const t=(document.querySelector('.pulse-fps')||{}).textContent||'';if(t&&t!==was){was=t;window.__ln.push(t)}},100)});
 const run=async(n,f)=>{await page.evaluate(()=>{window.__ln.length=0});await W(250);await f();await W(700);const l=await page.evaluate(()=>window.__ln.slice(1));const g=(r)=>l.map(x=>{const m=x.match(r);return m?+m[1]:null}).filter(x=>x!==null);const f1=g(/(\d+) кадров/),mx=g(/долгий (\d+)/),ot=g(/отклик (\d+)/),ow=g(/худший (\d+)/),sl=g(/25 мс: (\d+)/);const med=a=>a.length?[...a].sort((x,y)=>x-y)[a.length>>1]:'-';
