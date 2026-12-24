@@ -20,6 +20,9 @@ swap('module.exports = api;', 'return api;', 1);
 // 22.12 полная дата выхода альбома и даты плейлиста: Яндекс их присылает, а yandex.js брал только год
 swap("type: a.type || 'album', count: a.trackCount || 0,", "type: a.type || 'album', count: a.trackCount || 0, date: String(a.releaseDate || '').slice(0, 10),", 1);
 swap("title: p.title || 'Плейлист',", "title: p.title || 'Плейлист', made: String(p.created || '').slice(0, 10), upd: String(p.modified || '').slice(0, 10),", 1);
+// 25.12 в списке ответа попалось пустое место (null) — раньше из-за одного такого не открывалась вся страница: выбрасываем при чтении
+swap('return d ? d.result : null;', 'return d ? tidy(d.result) : null;', 1);
+swap('async function raw(path,', 'const tidy = (v) => { if (!v || typeof v !== "object") return v; if (Array.isArray(v)) return v.filter((x) => x != null).map(tidy); for (const k in v) v[k] = tidy(v[k]); return v; };\nasync function raw(path,', 1);
 if (/require\(/.test(y)) throw new Error('в yandex.js остался require()');
 const out = [fs.readFileSync(path.join(here, 'node-shims.js'), 'utf8'),
   `// ---- yandex.js (выпущенный файл, Node-части заменены — см. build-web.mjs) ----\nvar PulseYandex = (function () {\nconst fetch = (u, o) => window.__PULSE_WEB__.fetch(u, o);\n${y}\n})();\n`,
