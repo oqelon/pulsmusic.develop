@@ -1,6 +1,6 @@
 if(E.FLAT)await page.evaluate(()=>{window.__flat=1});
 const base=E.CSS||'';if(base)await page.addStyleTag({content:base});
-await page.evaluate(()=>{const R=window.requestAnimationFrame.bind(window);window.__js=[];window.requestAnimationFrame=(f)=>R((t)=>{const a=performance.now();try{f(t)}finally{window.__js.push(performance.now()-a)}});
+await page.evaluate(()=>{window.addEventListener("error",e=>console.error("ОШ "+e.message+" "+(e.error&&e.error.stack)));const R=window.requestAnimationFrame.bind(window);window.__js=[];window.requestAnimationFrame=(f)=>R((t)=>{const a=performance.now();try{f(t)}finally{window.__js.push(performance.now()-a)}});
  window.__rec=()=>{let on=true,last=0;const d=[];window.__js.length=0;const s=(t)=>{if(last)d.push(t-last);last=t;on&&R(s)};R(s);return()=>{on=false;d.sort((a,b)=>a-b);const n=d.length,q=(p)=>+(d[Math.min(n-1,Math.floor(n*p))]||0).toFixed(1),sum=d.reduce((a,b)=>a+b,0);const j=[...window.__js].sort((a,b)=>a-b);return{fps:+(n/sum*1000).toFixed(1),p50:q(.5),p95:q(.95),p99:q(.99),max:q(.9999),slow25:d.filter(x=>x>25).length,slow50:d.filter(x=>x>50).length,js95:+(j[Math.floor(j.length*.95)]||0).toFixed(1),jsmax:+(j[j.length-1]||0).toFixed(1)}}}});
 const run=async(n,f)=>{await page.evaluate(()=>{window.__stop=window.__rec()});await f();const r=await page.evaluate(()=>window.__stop());console.log('  '+n.padEnd(22),JSON.stringify(r))};
 await W(3500);await page.evaluate(()=>window.__tset(x=>({...x,studioShelf:true})));await W(400);await page.evaluate(()=>window.__tnav('studio'));await W(2500);
