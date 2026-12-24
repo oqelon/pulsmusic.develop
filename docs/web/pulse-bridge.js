@@ -1,4 +1,4 @@
-window.__PULSE_WEB_VER__ = "0.90.2";
+window.__PULSE_WEB_VER__ = "0.90.3";
 // Маленькая замена того, что yandex.js брал из Node.js, — чтобы тот же самый файл работал в окне Tauri без изменений:
 //  • crypto: createHash('md5') (подпись ссылки на MP3) и createHmac('sha256', ключ) (подпись get-file-info и текста);
 //    обе — синхронные, как в Node, на чистом JavaScript (в браузерном WebCrypto нет MD5 и нет синхронных вызовов);
@@ -105,6 +105,7 @@ const clean = (t) => {
 
 // токен уходит только на серверы Яндекса — даже если какой-то ответ подсунет ссылку на чужой сайт
 const yandexHost = (u) => { try { const h = new URL(u).hostname; return /(^|\.)yandex\.(net|ru|com)$/.test(h); } catch { return false; } };
+const tidy = (v) => { if (!v || typeof v !== "object") return v; if (Array.isArray(v)) return v.filter((x) => x != null).map(tidy); for (const k in v) v[k] = tidy(v[k]); return v; };
 async function raw(path, token, opt = {}) {
   if (token && path.startsWith('http') && !yandexHost(path)) token = '';
   const headers = { ...HEAD };
@@ -122,7 +123,7 @@ async function raw(path, token, opt = {}) {
     const e = new Error((d && d.error && (d.error.message || d.error.name)) || 'Яндекс ответил ' + r.status);
     e.status = r.status; throw e;
   }
-  return d ? d.result : null;
+  return d ? tidy(d.result) : null;
 }
 
 // запрос с токеном; если токен не подошёл (401/403) — повторяем без него, приложение продолжает работать
