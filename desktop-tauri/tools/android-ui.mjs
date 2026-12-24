@@ -15,4 +15,6 @@ const n0 = s;
 s = s.replace(/(connect-src [^;"]*)/, (m) => m + add).replace(/(media-src [^;"]*)/, (m) => m + ' http://pulseya.localhost http://pulsefile.localhost').replace(/(img-src [^;"]*)/, (m) => m + ' http://pulsefile.localhost');
 if (s === n0) { console.error('CSP не найден в index.html'); process.exit(1); }
 fs.writeFileSync(p, s);
+// Пульс Studio есть только на компьютере — её картинки и 3D в APK не кладём (24.12, ≈7,5 МБ)
+for (const d of ['mag', 'retro', 'room', 'shelf', 'stickers', 'shelf3d.js']) { const f = path.join(dir, d); if (fs.existsSync(f)) fs.rmSync(f, { recursive: true, force: true }); }
 console.log('ui/ для Android: окно телефона и CSP готовы');
