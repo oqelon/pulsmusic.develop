@@ -380,6 +380,8 @@
     if (!/^https:\/\//i.test(u)) return Promise.resolve(false);
     return (T.opener && T.opener.openUrl ? T.opener.openUrl(u) : Promise.reject(new Error('нет opener'))).then(function () { return true; }, function (e) { console.log('[pulse] openExternal', e); return false; });
   };
+  // «Войти через браузер»: та же страница входа в обычном браузере — запасной путь, адрес человек вставит сам
+  P.openLoginPage = function (u) { u = String(u || ''); if (!/^https:\/\/oauth\.yandex\.(ru|com)\/authorize/i.test(u) || !(T.opener && T.opener.openUrl)) return Promise.resolve(false); return T.opener.openUrl(u).then(function () { return true; }, function (e) { enote('login', 'браузер: ' + e); return false; }); };
   P.yaFmt = function (u) { return invoke('ya_fmt', { url: String(u || '') }); };
   // как win:fs: без аргумента — переключить; возвращает, во весь ли экран теперь
   P.fullscreen = function (v) {
@@ -431,7 +433,7 @@
   P.relaunch = function () { return invoke('perf_relaunch').catch(function () {}); };
   P.audioCors = function (u) { return invoke('audio_cors', { url: String(u || '') }).catch(function () { return false; }); };
   // 0.61 вход через Яндекс не сохранился — сказать человеку (окно Пульса при этом остаётся открытым)
-  try { listen('pulse-login', function (v) { if (v && v.ok === false) { try { window.dispatchEvent(new CustomEvent('pulse:msg', { detail: String(v.error || 'Вход не завершился — попробуйте ещё раз') })); } catch (e) {} } }); } catch (e) {}
+  try { listen('pulse-login', function (v) { if (v && v.closed) { try { window.dispatchEvent(new CustomEvent('pulse:login-closed')); } catch (e) {} return; } if (v && v.ok === false) { try { window.dispatchEvent(new CustomEvent('pulse:msg', { detail: String(v.error || 'Вход не завершился — попробуйте ещё раз') })); } catch (e) {} } }); } catch (e) {}
   P.onPower = function (cb) { return listen('pulse-power', function (v) { cb(!!v); }); };
   // запись CD и «WAV для CD»: звук кусками — сырыми байтами (без перевода в JSON)
   var ab = function (d) { return d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(0); };

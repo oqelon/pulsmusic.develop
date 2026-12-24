@@ -300,9 +300,11 @@ async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
     let url = "https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d".parse::<tauri::Url>().map_err(|e| e.to_string())?;
     let h = app.clone();
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    WebviewWindowBuilder::new(&app, "login", WebviewUrl::External(url))
+    let (h3, done2) = (app.clone(), done.clone());
+    let w = WebviewWindowBuilder::new(&app, "login", WebviewUrl::External(url))
         .title("Вход в Яндекс Музыку")
         .inner_size(520.0, 760.0)
+        .center()
         .devtools(!RELEASE)
         .on_navigation(move |u| {
             let Some(t) = token_from_url(u.as_str()) else { return true };
@@ -313,6 +315,12 @@ async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
         })
         .build()
         .map_err(|e| e.to_string())?;
+    // окно закрыли, не войдя, — экран входа возвращается к кнопке
+    w.on_window_event(move |e| {
+        if matches!(e, tauri::WindowEvent::Destroyed) && !done2.load(Ordering::SeqCst) {
+            let _ = tauri::Emitter::emit(&h3, "pulse-login", serde_json::json!({ "ok": false, "closed": true }));
+        }
+    });
     Ok(())
 }
 #[cfg(desktop)]

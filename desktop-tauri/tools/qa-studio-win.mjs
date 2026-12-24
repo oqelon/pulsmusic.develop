@@ -11,6 +11,11 @@ const errs = []; page.on('console', (m) => { if (m.type() === 'error') errs.push
 const shot = async (n) => { try { const e = (await page.screenshot({ type: 'jpeg', quality: 60 })).toString('base64'); for (let i = 0; i < e.length; i += 4000) console.log('SHOT', n, e.slice(i, i + 4000)); } catch {} };
 const press = async (re, scope = 'body') => { const r = await page.evaluate(([src, scope]) => { const x = new RegExp(src); const e = [...document.querySelectorAll(scope + ' button, ' + scope + ' [role=button]')].find((b) => b.getClientRects().length && x.test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (e) e.click(); return !!e; }, [re.source, scope]); await sleep(1100); return r; };
 await sleep(4000); console.log('STUDIO адрес окна', page.url());
+// вход: одна кнопка → окно Яндекса внутри программы; закрыли, не войдя, — кнопка вернулась
+{ const lab = () => page.evaluate(() => (document.querySelector('.w2-ya') || {}).innerText || ''); ok('экран входа без второго шага', await page.evaluate(() => !document.querySelector('.w2-step') && !!document.querySelector('.w2-ya')), await lab());
+  await press(/Войти через Яндекс/); let w = null; for (let i = 0; i < 40 && !w; i++) { w = page.context().pages().find((x) => /yandex\.(ru|com)/.test(x.url())); await sleep(500); }
+  ok('окно входа Яндекса открылось в программе', !!w, w ? w.url().replace(/\?.*/, '') : 'нет'); ok('кнопка ждёт вход', /Показать окно входа/.test(await lab()), await lab());
+  if (w) { await sleep(2500); await w.screenshot({ path: 'вход.png' }).catch(() => {}); console.log('STUDIO окно входа:', (await w.title().catch(() => '')).slice(0, 60)); await w.close().catch(() => {}); await sleep(1500); ok('окно закрыли — кнопка вернулась', /Войти через Яндекс/.test(await lab()), await lab()); } }
 await press(/Продолжить без входа/); for (let i = 0; i < 8; i++) if (!(await press(/^(Пропустить|Дальше|Готово|Начать слушать)/))) break;
 const inv = (c, a) => page.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [c, a]);
 ok('добавлены папка и файл', (await inv('local_add', { paths: [DIR, FILE] })) === 2);
