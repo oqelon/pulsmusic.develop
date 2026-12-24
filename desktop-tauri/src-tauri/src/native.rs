@@ -50,6 +50,13 @@ pub extern "system" fn Java_ru_pulse_mobile_PulseNative_state(env: JNIEnv, _clas
     a.into_raw()
 }
 
+/// PulseNative.art(номер): путь к файлу обложки своей музыки или null
+#[no_mangle]
+pub extern "system" fn Java_ru_pulse_mobile_PulseNative_art<'a>(mut env: JNIEnv<'a>, _class: JClass<'a>, id: jni::objects::JString<'a>) -> jni::sys::jstring {
+    let Ok(id) = env.get_string(&id).map(|s| String::from(s)) else { return std::ptr::null_mut() };
+    match crate::localfile::cover_path(&id).and_then(|p| env.new_string(p.to_string_lossy()).ok()) { Some(s) => s.into_raw(), None => std::ptr::null_mut() }
+}
+
 /// состояние основного голоса изменилось — PulseNative.onState()
 fn on_state() {
     let (Some(vm), Some(cls)) = (VM.get(), CLS.get()) else { return };

@@ -16,6 +16,7 @@ object PulseNative {
     @JvmStatic external fun play(on: Boolean): Boolean
     @JvmStatic external fun seek(t: Double): Boolean
     @JvmStatic external fun state(): DoubleArray?
+    @JvmStatic external fun art(id: String): String?
 
     /** библиотеку движка уже загрузила сама программа; связь включается один раз */
     fun load() {
@@ -35,6 +36,9 @@ object PulseNative {
     fun seekTo(t: Double): Boolean { load(); return ready && try { seek(t) } catch (e: Throwable) { Log.w("PulseNative", "seek: $e"); false } }
     /** [играет, звук идёт, загружен, место, длительность, скорость] — прямо сейчас; null — движок не играл */
     fun now(): DoubleArray? { load(); return if (!ready) null else try { state() } catch (e: Throwable) { Log.w("PulseNative", "state: $e"); null } }
+
+    /** файл обложки своей музыки по адресу pulsefile://c/<номер> */
+    fun artFile(u: String): String? { load(); return if (!ready) null else try { art(u.substringAfterLast("/c/").substringBefore('?')) } catch (e: Throwable) { Log.w("PulseNative", "art: $e"); null } }
 
     /** вызывает движок: играет / пауза / догружается / перемотка — системный плеер берёт точное место */
     @JvmStatic fun onState() { try { PlaybackService.engineChanged() } catch (e: Throwable) { Log.w("PulseNative", "onState: $e") } }

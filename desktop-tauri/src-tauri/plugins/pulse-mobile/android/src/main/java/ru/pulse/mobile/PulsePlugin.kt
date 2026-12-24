@@ -16,8 +16,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
@@ -55,6 +59,10 @@ class IconArgs { var id: String = "" }
 
 @InvokeArg
 class PicArgs { var name: String = ""; var data: String = ""; var share: Boolean = false }
+
+/** своя музыка: folder — человек выбирает папку сам, иначе ищем все папки с музыкой */
+@InvokeArg
+class MusicArgs { var folder: Boolean = false }
 
 @InvokeArg
 class InstallArgs { var path: String = "" }
@@ -94,7 +102,10 @@ class NotifyArgs {
  *  • плеер в шторке и на экране блокировки (PlaybackService), кнопки оттуда — обратно в окно;
  *  • установка скачанного обновления.
  */
-@TauriPlugin
+@TauriPlugin(permissions = [
+    Permission(strings = ["android.permission.READ_MEDIA_AUDIO"], alias = "music33"),
+    Permission(strings = ["android.permission.READ_EXTERNAL_STORAGE"], alias = "music"),
+])
 class PulsePlugin(private val activity: Activity) : Plugin(activity) {
     private var web: WebView? = null
     private var ins = IntArray(5)   // сверху, справа, снизу, слева (dp), клавиатура (dp)
@@ -500,6 +511,66 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             activity.startActivity(Intent.createChooser(i, "Поделиться"))
             o.put("shared", true); invoke.resolve(o)
         } catch (e: Throwable) { invoke.reject(e.message ?: "не получилось") }
+    }
+
+    // ——— 24.12 своя музыка с телефона (Пульс Studio) ———
+    // Android отдаёт программе только звуковые файлы и только после разрешения. Окно получает список папок, дальше их
+    // разбирает та же библиотека, что на компьютере (library.rs)
+    private fun canMusic(): Boolean {
+        val p = if (Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else "android.permission.READ_EXTERNAL_STORAGE"
+        return androidx.core.content.ContextCompat.checkSelfPermission(activity, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    @Command
+    fun music(invoke: Invoke) {
+        if (canMusic()) { musicGo(invoke); return }
+        requestPermissionForAlias(if (Build.VERSION.SDK_INT >= 33) "music33" else "music", invoke, "musicAsked")
+    }
+    @PermissionCallback
+    private fun musicAsked(invoke: Invoke) {
+        if (canMusic()) { musicGo(invoke); return }
+        val p = if (Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else "android.permission.READ_EXTERNAL_STORAGE"
+        // Android больше не спрашивает (дважды отказали) — открываем страницу Пульса в настройках
+        val never = !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, p)
+        if (never) try { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.packageName))) } catch (_: Throwable) {}
+        invoke.resolve(JSObject().apply { put("denied", true); put("settings", never) })
+    }
+    private fun musicGo(invoke: Invoke) {
+        try {
+            if (invoke.parseArgs(MusicArgs::class.java).folder) {
+                startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "musicFolder"); return
+            }
+        } catch (e: Throwable) { invoke.reject(e.message ?: "выбор папки недоступен"); return }
+        Thread {
+            try { invoke.resolve(JSObject().apply { put("paths", org.json.JSONArray(musicDirs())) }) } catch (e: Throwable) { invoke.reject(e.message ?: "музыка не нашлась") }
+        }.start()
+    }
+    /** папки, где лежит музыка (без рингтонов и голосовых); вложенные входят в свою верхнюю папку */
+    private fun musicDirs(): List<String> {
+        val m = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        @Suppress("DEPRECATION") val col = android.provider.MediaStore.Audio.Media.DATA
+        val dirs = java.util.TreeSet<String>(); val single = ArrayList<String>()
+        activity.contentResolver.query(m, arrayOf(col), "is_music != 0 AND duration >= 30000", null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val f = File(c.getString(0) ?: continue); val d = f.parent ?: continue
+                // файлы прямо в корне памяти берём по одному: иначе пришлось бы разбирать весь телефон
+                if (Regex("/storage/(emulated/\\d+|[^/]+)").matches(d)) single.add(f.path) else dirs.add(d)
+            }
+        }
+        val out = ArrayList<String>()
+        for (d in dirs) if (out.none { d == it || d.startsWith("$it/") }) out.add(d)
+        return out + single.take(100)
+    }
+    @ActivityCallback
+    private fun musicFolder(invoke: Invoke, result: ActivityResult) {
+        val u = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || u == null) { invoke.resolve(JSObject().apply { put("paths", org.json.JSONArray()) }); return }
+        val id = try { android.provider.DocumentsContract.getTreeDocumentId(u) } catch (_: Throwable) { "" }
+        val v = id.substringBefore(':', ""); val rest = id.substringAfter(':', "").trim('/')
+        val root = if (v == "primary") @Suppress("DEPRECATION") android.os.Environment.getExternalStorageDirectory().path else if (v == "home") @Suppress("DEPRECATION") android.os.Environment.getExternalStorageDirectory().path + "/Documents" else "/storage/$v"
+        val f = File(if (rest.isEmpty()) root else "$root/$rest")
+        // облачные диски и чужие хранилища настоящих файлов не дают
+        if (u.authority != "com.android.externalstorage.documents" || v.isEmpty() || !f.isDirectory) { invoke.resolve(JSObject().apply { put("foreign", true) }); return }
+        invoke.resolve(JSObject().apply { put("paths", org.json.JSONArray(listOf(f.path))) })
     }
 
     /** установщик Android для скачанного и проверенного обновления (подтверждает человек — так устроен Android) */

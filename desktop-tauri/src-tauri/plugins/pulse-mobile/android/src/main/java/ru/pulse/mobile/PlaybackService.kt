@@ -467,13 +467,16 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     /** обложка — в фоне, только https; пришла — плеер в шторке обновляется */
     private fun loadCover(u: String) {
-        if (!u.startsWith("https://")) return
+        val own = u.startsWith("pulsefile://c/") || u.startsWith("http://pulsefile.localhost/c/")   // своя музыка: картинка лежит на телефоне
+        if (!own && !u.startsWith("https://")) return
         thread(name = "pulse-cover") {
             val bmp = try {
-                val c = URL(u).openConnection() as HttpURLConnection
-                c.connectTimeout = 8000; c.readTimeout = 8000
                 // 13.12 обложка 1000×1000: сначала только размер, потом чтение с уменьшением в 2 раза — в памяти ~1 МБ, а не 4
-                val bytes = c.inputStream.use { it.readBytes() }
+                val bytes = if (own) java.io.File(PulseNative.artFile(u) ?: throw java.io.IOException("нет обложки")).readBytes() else {
+                    val c = URL(u).openConnection() as HttpURLConnection
+                    c.connectTimeout = 8000; c.readTimeout = 8000
+                    c.inputStream.use { it.readBytes() }
+                }
                 val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
                 var smp = 1; while (maxOf(o.outWidth, o.outHeight) / (smp * 2) >= 512) smp *= 2

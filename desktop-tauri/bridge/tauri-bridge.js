@@ -317,9 +317,9 @@
   // 23.12 Windows: WebView2 не открывает адреса вида pulsefile://… — свои схемы программы там доступны только как
   // http://pulsefile.localhost/… (на Mac — наоборот). Интерфейс и сохранённые списки везде хранят pulsefile://, поэтому адрес
   // меняется в последний момент: у картинок, в плашке Windows «сейчас играет» и по запросу (P.fileUrl)
-  var fileUrl = function (u) { return WIN && typeof u === 'string' && u.indexOf('pulsefile://') === 0 ? 'http://pulsefile.localhost/' + u.slice(12) : u; };
+  var fileUrl = function (u) { return (WIN || ANDROID) && typeof u === 'string' && u.indexOf('pulsefile://') === 0 ? 'http://pulsefile.localhost/' + u.slice(12) : u; };
   P.fileUrl = fileUrl;
-  if (WIN && typeof HTMLImageElement !== 'undefined') {
+  if ((WIN || ANDROID) && typeof HTMLImageElement !== 'undefined') {
     try {
       var IP = HTMLImageElement.prototype, sd = Object.getOwnPropertyDescriptor(IP, 'src'), sa = Element.prototype.setAttribute;
       Object.defineProperty(IP, 'src', { configurable: true, enumerable: sd.enumerable, get: function () { return sd.get.call(this); }, set: function (v) { sd.set.call(this, fileUrl(v)); } });
@@ -356,10 +356,18 @@
   var localSubs = { changed: [], progress: [] };
   try { T.event.listen('pulse-local', function (e) { var p = e && e.payload; if (!p) return; (localSubs[p.k] || []).forEach(function (f) { try { f(p.v); } catch (x) {} }); }); } catch (x) {}
   var sub = function (k) { return function (cb) { localSubs[k].push(cb); return function () { localSubs[k] = localSubs[k].filter(function (f) { return f !== cb; }); }; }; };
+  var phoneMusic = function (folder) {
+    return invoke('plugin:pulse-mobile|music', { folder: !!folder }).then(function (r) {
+      if (!r || r.denied) return -1; if (r.foreign) return -2; var ps = r.paths || []; if (!ps.length) return folder ? 0 : -3;
+      return invoke('local_add', { paths: ps }).then(function (n) { if (!n) { invoke('local_rescan'); return folder ? 0 : -4; } return n; });
+    });
+  };
   P.local = {
+    canCover: ANDROID,
     list: function () { return invoke('local_list'); },
-    pick: function () { return invoke('local_pick'); },
-    pickFiles: function () { return invoke('local_pick_files'); },
+    // Android: pick — папка, pickFiles — вся музыка телефона. Ответ: сколько папок добавлено; −1 — нет разрешения, −2 — папка не с телефона
+    pick: function () { return ANDROID ? phoneMusic(true) : invoke('local_pick'); },
+    pickFiles: function () { return ANDROID ? phoneMusic(false) : invoke('local_pick_files'); },
     // перетаскивание: пути приходят от программы (событие tauri://drag-drop) — уже добавлены
     drop: function () { return Promise.resolve(Date.now() - dropAt < 3000 ? dropPaths.length : 0); },
     remove: function (root) { return invoke('local_remove', { root: String(root || '') }); },
@@ -462,6 +470,7 @@
     wavAbort: function (id) { return invoke('cdw_abort', { id: String(id) }); },
     reveal: function (p) { return invoke('cdw_reveal', { p: String(p || '') }); },
   };
+  if (ANDROID) delete P.cd;   // привода у телефона нет
 
   // ——— шапка окна. В Electron полоса .win-drag таскала окно (-webkit-app-region), а на Windows системные кнопки
   // «свернуть / развернуть / закрыть» рисовались поверх тёмного фона (titleBarOverlay, высота 40, значки #c7c7cc).

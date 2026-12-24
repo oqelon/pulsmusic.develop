@@ -685,7 +685,7 @@ fn lib_sig(roots: &[String]) -> u64 {
 }
 /// Windows: уменьшенная копия обложки (на Mac это делает sips). Метка .try — на случай битой картинки: если программа на ней
 /// закрылась, второй раз её не трогаем
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "android"))]
 fn win_thumb(src: &std::path::Path, dst: &std::path::Path, px: u32) -> bool {
     let mark = dst.with_extension("try"); if mark.exists() { return false; }
     let _ = std::fs::write(&mark, b"");
@@ -726,7 +726,7 @@ fn lib_start(app: &tauri::AppHandle) {
         std::thread::sleep(std::time::Duration::from_millis(2500));
         if !roots.is_empty() { lib_scan(&h); }
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(60));
+            std::thread::sleep(std::time::Duration::from_secs(if cfg!(target_os = "android") { 900 } else { 60 }));   // телефон — реже: бережём заряд
             let (roots, sig) = match LIB.lock() { Ok(g) => match g.as_ref() { Some(s) => (s.lib.roots(), s.sig), None => continue }, Err(_) => continue };
             if roots.is_empty() { continue; }
             if lib_sig(&roots) != sig { lib_scan(&h); }
@@ -739,9 +739,9 @@ fn lib_thumb(src: &std::path::Path, dst: &std::path::Path) -> bool {
     let px: u32 = if dst.file_name().map(|n| n.to_string_lossy().starts_with("c_")).unwrap_or(false) { 1600 } else { 400 };
     #[cfg(target_os = "macos")]
     { std::process::Command::new("/usr/bin/sips").args(["-Z", &px.to_string(), "-s", "format", "jpeg", "-s", "formatOptions", "86"]).arg(src).arg("--out").arg(dst).output().map(|o| o.status.success() && dst.exists()).unwrap_or(false) }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     { win_thumb(src, dst, px) }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(any(target_os = "macos", windows, target_os = "android")))]
     { let _ = (src, dst, px); false }
 }
 fn lib_scan(app: &tauri::AppHandle) {

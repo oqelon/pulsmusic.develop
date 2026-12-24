@@ -39,6 +39,8 @@ fn covers() -> &'static Mutex<HashMap<String, PathBuf>> {
 pub fn get(id: &str) -> Option<Src> { files().lock().ok().and_then(|m| m.get(id).cloned()) }
 
 pub fn register(id: &str, s: Src) { if let Ok(mut m) = files().lock() { m.insert(id.to_string(), s); } }
+#[cfg(target_os = "android")]
+pub fn cover_path(id: &str) -> Option<PathBuf> { covers().lock().ok().and_then(|m| m.get(id).cloned()) }
 pub fn register_cover(id: &str, p: PathBuf) { if let Ok(mut m) = covers().lock() { m.insert(id.to_string(), p); } }
 #[allow(dead_code)]
 pub fn forget(id: &str) { if let Ok(mut m) = files().lock() { m.remove(id); } }

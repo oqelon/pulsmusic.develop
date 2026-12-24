@@ -7,12 +7,15 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- установка скачанного обновления Пульса (подтверждает человек) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- своя музыка с телефона: только звуковые файлы, спрашиваем по кнопке «Найти музыку» -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- короткий отклик, когда трек «взят» для перестановки -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 14.12 проверка обновлений дважды в день продолжается после перезагрузки телефона -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <application>
+    <application android:requestLegacyExternalStorage="true">
         <!-- служба воспроизведения — она же браузер медиатеки: к ней подключаются плееры оболочек (vivo Origin Player:
              карточка в центре управления, на экране блокировки, «Остров»), машины и часы. Открыта наружу, как у всех
              музыкальных программ: управлять можно только тем, что и так видно в шторке -->
