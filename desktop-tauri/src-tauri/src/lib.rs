@@ -385,7 +385,7 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
     // 24.12 масштаб под окно ставится здесь же, вместе с новым размером: раньше его меняла страница, на пару кадров позже, —
     // при разворачивании интерфейс успевал показаться в старом масштабе и «прыгал»
     { let w2 = win.clone(); win.on_window_event(move |e| { match e {
-        tauri::WindowEvent::Resized(z) => { fit_apply(&w2, z.width as f64, z.height as f64, w2.scale_factor().unwrap_or(1.0)); }
+        tauri::WindowEvent::Resized(z) => { fit_resized(&w2, z.width as f64, z.height as f64, w2.scale_factor().unwrap_or(1.0)); }
         tauri::WindowEvent::ScaleFactorChanged { scale_factor, new_inner_size, .. } => { fit_apply(&w2, new_inner_size.width as f64, new_inner_size.height as f64, *scale_factor); }
         _ => {}
     } }); }
@@ -413,6 +413,18 @@ fn fit_apply(win: &tauri::WebviewWindow, w: f64, h: f64, sf: f64) -> f64 {
     if (z - last).abs() < 0.004 { return last; }
     FIT_Z.store((z * 1000.0).round() as u32, Ordering::SeqCst); let _ = win.set_zoom(z); let _ = win.eval(format!("window.__pulseFit&&window.__pulseFit({z})")); z
 }
+/// Mac: окно тянут — размер приходит десятки раз в секунду, а каждый новый масштаб заставляет страницу целиком перерисоваться.
+/// Крупный скачок (весь экран) — сразу, мелкие шаги — один раз, когда размер встал
+#[cfg(target_os = "macos")]
+fn fit_resized(win: &tauri::WebviewWindow, w: f64, h: f64, sf: f64) {
+    static GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let my = GEN.fetch_add(1, Ordering::SeqCst) + 1; let last = FIT_Z.load(Ordering::SeqCst) as f64 / 1000.0;
+    let Some(z) = fit_zoom(w / sf, h / sf, FIT.load(Ordering::SeqCst)) else { return };
+    if (z - last).abs() > 0.08 { fit_apply(win, w, h, sf); return; }
+    let win = win.clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(110)); if GEN.load(Ordering::SeqCst) == my { fit_apply(&win, w, h, sf); } });
+}
+#[cfg(all(desktop, not(target_os = "macos")))]
+fn fit_resized(win: &tauri::WebviewWindow, w: f64, h: f64, sf: f64) { fit_apply(win, w, h, sf); }
 /// Windows: размер и масштаб страницы меняются одним действием. Иначе окно сперва растягивается со старым масштабом, а новый
 /// приходит через несколько кадров — при «развернуть» и «в окно» интерфейс прыгал. Наш обработчик размера окна стоит первым,
 /// до обработчика WebView2, который ставит только размер.
