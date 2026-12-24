@@ -607,6 +607,8 @@
       return r.arrayBuffer().then(function (ab) { var b = new Uint8Array(ab), s = ''; for (var i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return 'data:' + ct + ';base64,' + btoa(s); });
     }).catch(function () { return ''; });
   };
+  // Android: галерея или системное «Поделиться» (плагин, команда pic); share — открыть «Поделиться»
+  P.sharePic = ANDROID ? function (name, b64, share) { return invoke('plugin:pulse-mobile|pic', { name: String(name || ''), data: String(b64 || ''), share: !!share }); } : null;
   P.saveImage = function (name, bytes) { return invoke('save_image', { name: String(name || ''), data: Array.from(bytes || []) }).then(function (ok) { return { ok: !!ok }; }).catch(function (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }); };
 
   // 13.12 частота экрана (Android): что попросили у системы и что она разрешила — для «журнала звука»

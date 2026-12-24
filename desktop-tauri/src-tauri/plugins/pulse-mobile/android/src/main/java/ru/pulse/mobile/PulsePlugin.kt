@@ -54,6 +54,9 @@ class BarsArgs { var dark: Boolean = true }
 class IconArgs { var id: String = "" }
 
 @InvokeArg
+class PicArgs { var name: String = ""; var data: String = ""; var share: Boolean = false }
+
+@InvokeArg
 class InstallArgs { var path: String = "" }
 
 /** вход в аккаунт «Пульса» для уведомлений: пусто (session = "") — вышли из аккаунта */
@@ -466,6 +469,37 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
     fun stop(invoke: Invoke) {
         PlaybackService.stop(activity.applicationContext)
         invoke.resolve()
+    }
+
+    /** 24.12 «Поделиться картинкой»: системное окно «Поделиться» или сохранение в галерею (Картинки → Пульс) */
+    @Command
+    fun pic(invoke: Invoke) {
+        val a = invoke.parseArgs(PicArgs::class.java)
+        try {
+            val b = android.util.Base64.decode(a.data, android.util.Base64.DEFAULT)
+            if (b.isEmpty() || b.size > 20 * 1024 * 1024) { invoke.reject("картинка пустая или слишком большая"); return }
+            val name = a.name.filter { it.isLetterOrDigit() || it in " -_.,()" }.trim().take(80).ifEmpty { "Пульс" } + ".jpg"
+            val o = JSObject()
+            if (!a.share && Build.VERSION.SDK_INT >= 29) {
+                val cr = activity.contentResolver
+                val v = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Пульс")
+                }
+                val u = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: throw java.io.IOException("галерея недоступна")
+                (cr.openOutputStream(u) ?: throw java.io.IOException("галерея недоступна")).use { it.write(b) }
+                o.put("saved", true); invoke.resolve(o); return
+            }
+            // Android 8–9: запись в галерею требует отдельного разрешения — там сохраняют через «Поделиться»
+            val dir = File(activity.cacheDir, "update").apply { mkdirs() }
+            val f = File(dir, "pulse-pic.jpg"); f.writeBytes(b)
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".pulse.files", f)
+            val i = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            i.clipData = android.content.ClipData.newRawUri(name, uri)
+            activity.startActivity(Intent.createChooser(i, "Поделиться"))
+            o.put("shared", true); invoke.resolve(o)
+        } catch (e: Throwable) { invoke.reject(e.message ?: "не получилось") }
     }
 
     /** установщик Android для скачанного и проверенного обновления (подтверждает человек — так устроен Android) */
