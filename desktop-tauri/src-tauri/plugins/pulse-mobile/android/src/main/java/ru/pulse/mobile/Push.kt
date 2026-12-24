@@ -47,6 +47,11 @@ object Push {
                 .addOnFailureListener { e -> android.util.Log.w("PulseNotify", "Firebase не дал адрес: $e") }
         } catch (e: Throwable) { android.util.Log.w("PulseNotify", "Firebase: $e") }
     }
+    /** 24.12 адрес не сохранился на сервере (не было сети при запуске) или давно не подтверждался — повторяем при возврате в Пульс */
+    fun ensure(ctx: Context) {
+        val o = Vault.get(ctx)
+        if (o.optString("fcmToken").isEmpty() || System.currentTimeMillis() - o.optLong("fcmAt", 0L) > 6 * 3600_000L) register(ctx)
+    }
     fun send(ctx: Context, token: String) {
         if (!Vault.ready(ctx)) return
         val old = Vault.get(ctx).optString("fcmToken")

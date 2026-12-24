@@ -216,7 +216,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         (activity as? ComponentActivity)?.lifecycle?.addObserver(androidx.lifecycle.LifecycleEventObserver { _, e ->
             if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) fastScreen()
             // уведомления о сообщениях, заявках и обновлениях — только когда Пульс не на экране
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) Notifier.foreground = true
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) { Notifier.foreground = true; Thread { try { Push.ensure(activity.applicationContext) } catch (_: Throwable) {} }.start() }
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { Notifier.foreground = false; if (!activity.isChangingConfigurations) AppIcon.apply(activity) }
         })
         // проверка в сборке (tools/android-icon.py): --es pulse_test_icon st-vinil — то же, что выбор в настройках
