@@ -51,16 +51,14 @@ strip = true
 
 # Android: музыка в фоне, плеер в шторке, отступы экрана, установка обновления (Kotlin — plugins/pulse-mobile/android)
 [target.'cfg(target_os = "android")'.dependencies]
+# 24.12 уменьшенные копии обложек своей музыки
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 tauri-plugin-pulse-mobile = { path = "plugins/pulse-mobile" }
 # звук на Android: cpal → Oboe (C++); стандартная библиотека C++ — общая libc++_shared.so, она кладётся в APK
 # (сборка Android: .github/workflows/tauri-android.yml). Без неё программа падает при запуске (__cxa_pure_virtual)
 cpal = { version = "0.15", features = ["oboe-shared-stdcxx"] }
 # 20.12 служба воспроизведения (Kotlin) ↔ движок напрямую: кнопки шторки и смена трека — без окна (src/native.rs)
 jni = "0.21"
-
-[target.'cfg(target_os = "android")'.dependencies]
-# 24.12 уменьшенные копии обложек своей музыки
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 
 [target.'cfg(windows)'.dependencies]
 # 23.12 уменьшенные копии обложек своей музыки (на Mac — системный sips)
