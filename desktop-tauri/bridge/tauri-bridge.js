@@ -678,11 +678,12 @@
     // значки строки состояния: светлые на тёмной теме, тёмные — на белой
     var dark = null;
     var bars = function () {
-      var bg = getComputedStyle(document.body || h).backgroundColor || '';
+      var bg = getComputedStyle(document.querySelector('.app.stu-m .main') || document.body || h).backgroundColor || '';   // в Studio фон свой
       var m = /(\d+)\D+(\d+)\D+(\d+)/.exec(bg); var d = m ? (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) < 140 : true;
       if (d !== dark) { dark = d; mob('bars', { dark: d }).catch(function () {}); }
     };
     try { new MutationObserver(function () { setTimeout(bars, 60); }).observe(h, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] }); } catch (e) {}
+    window.addEventListener('pulse:bars', function () { setTimeout(bars, 80); });
     setTimeout(bars, 300); setTimeout(bars, 1500);
     // плеер в шторке: интерфейс сообщает о треке через navigator.mediaSession (как в браузере) — пересылаем в службу
     // Android; кнопки из шторки, с экрана блокировки и наушников вызывают те же обработчики, что поставил плеер
@@ -718,7 +719,7 @@
           cur.title = String(m.title || ''); cur.artist = String(m.artist || ''); cur.album = String(m.album || '');
           var art = [].concat(m.artwork || []), best = '';
           // обложка для шторки и экрана блокировки — самая крупная из предложенных (1000×1000; служба уменьшит до 512)
-          var bestN = 0; art.forEach(function (a) { var n = parseInt(String((a && a.sizes) || '').split('x')[0], 10) || 1; if (a && /^https:/.test(a.src || '') && n >= bestN) { bestN = n; best = a.src; } });
+          var bestN = 0; art.forEach(function (a) { var n = parseInt(String((a && a.sizes) || '').split('x')[0], 10) || 1; if (a && /^(https:|pulsefile:|http:\/\/pulsefile\.localhost\/)/.test(a.src || '') && n >= bestN) { bestN = n; best = a.src; } });
           cur.cover = best;
         }
         send();
