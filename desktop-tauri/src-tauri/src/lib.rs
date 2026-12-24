@@ -234,6 +234,9 @@ fn lab_ya_recent() -> Vec<String> { yastream::recent(3) }
 #[tauri::command]
 fn lab_ya_log_last() -> Vec<yastream::LogRow> { yastream::log_last(150) }
 
+// сборка для проверки в CI: ключи браузера одни на все окна — с разными WebView2 второе окно не открывает
+#[cfg(all(target_os = "windows", feature = "qa-cdp"))]
+const QA_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --remote-debugging-port=9222";
 // токен из адреса, на который Яндекс возвращает после входа: «…#access_token=<токен>&token_type=…»
 fn token_from_url(u: &str) -> Option<String> {
     let i = u.find("access_token=")? + "access_token=".len();
@@ -301,7 +304,7 @@ async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
     let h = app.clone();
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (h3, done2) = (app.clone(), done.clone());
-    let w = WebviewWindowBuilder::new(&app, "login", WebviewUrl::External(url))
+    let b = WebviewWindowBuilder::new(&app, "login", WebviewUrl::External(url))
         .title("Вход в Яндекс Музыку")
         .inner_size(520.0, 760.0)
         .center()
@@ -312,9 +315,10 @@ async fn ya_login(app: tauri::AppHandle) -> Result<(), String> {
             let h2 = h.clone();
             tauri::async_runtime::spawn(async move { finish_login(h2, t).await; });
             false
-        })
-        .build()
-        .map_err(|e| e.to_string())?;
+        });
+    #[cfg(all(target_os = "windows", feature = "qa-cdp"))]
+    let b = b.additional_browser_args(QA_ARGS);
+    let w = b.build().map_err(|e| e.to_string())?;
     // окно закрыли, не войдя, — экран входа возвращается к кнопке
     w.on_window_event(move |e| {
         if matches!(e, tauri::WindowEvent::Destroyed) && !done2.load(Ordering::SeqCst) {
@@ -376,7 +380,7 @@ async fn open_ui(app: tauri::AppHandle) -> Result<(), String> {
     let b = b.decorations(false).shadow(true);
     // только сборка для проверки в CI (cargo feature qa-cdp, в выпуск не входит): порт отладки для автоматического обхода
     #[cfg(all(target_os = "windows", feature = "qa-cdp"))]
-    let b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --remote-debugging-port=9222");
+    let b = b.additional_browser_args(QA_ARGS);
     let win = b.build().map_err(|e| e.to_string())?;
     // 24.12 масштаб под окно ставится здесь же, вместе с новым размером: раньше его меняла страница, на пару кадров позже, —
     // при разворачивании интерфейс успевал показаться в старом масштабе и «прыгал»
