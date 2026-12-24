@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: pulse-tauri-test-win-257
+          name: pulse-tauri-test-win-258
           path: out
           run-id: ${{ env.RUN }}
           github-token: ${{ github.token }}
