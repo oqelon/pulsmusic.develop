@@ -152,7 +152,8 @@ else:
     if last:
         old = json.load(open(os.path.join(repo_dir, "updates", last, "android.json")))
         for arch in ("arm64", "x64"):
-            if arch in old: a = {k: old[arch][k] for k in ("url", "sha256", "size")}; a["sig"] = sign("\n".join(["PULSE-APK-V1", ver, arch, a["sha256"], str(a["size"])])); apk[arch] = a
+            if arch in old: a = {k: old[arch][k] for k in ("url", "sha256", "size")}; a["url"] = a["url"].replace("/v" + a["url"].split("/v")[-1].split("/")[0] + "/", "/v" + ver + "/");  # 25.12 те же APK выкладываются и в этот релиз (apk-upload-<версия>): tauri-attach берёт только свой адрес
+                a["sig"] = sign("\n".join(["PULSE-APK-V1", ver, arch, a["sha256"], str(a["size"])])); apk[arch] = a
         apk["shell"] = last
         json.dump(apk, open(os.path.join(out, "android.json"), "w"), indent=2); print("android.json: APK прежний,", last)
     else: print("android.json не создан: в релизе нет Pulse-Android-arm64.apk")
