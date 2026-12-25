@@ -154,7 +154,7 @@ json.dump(win, open(os.path.join(out, "win.json"), "w"), indent=2)
 rel_names = {x["name"] for x in json.loads(subprocess.run(["gh", "api", f"repos/{REPO}/releases/tags/v{ver}"], check=True, capture_output=True, text=True).stdout)["assets"]}
 apk = {"version": ver, "engine": "tauri"}
 for arch, name in (("arm64", "Pulse-Android-arm64.apk"), ("x64", "Pulse-Android-x64.apk")):
-    if name in rel_names:
+    if name in rel_names and "--ota" not in sys.argv:   # --ota: APK в релизе прежние, новое пришло по воздуху
         a = asset(name); a["sig"] = sign("\n".join(["PULSE-APK-V1", ver, arch, a["sha256"], str(a["size"])])); apk[arch] = a
 if "arm64" in apk:
     apk["shell"] = only or ver
