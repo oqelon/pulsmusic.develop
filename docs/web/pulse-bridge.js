@@ -706,7 +706,7 @@ return api;
   // ——— 25.12 песни без интернета. Те же команды, что у движка программы (offline.rs): список, скачать, удалить, остановить.
   // Звук и обложка лежат в Cache Storage этого сайта, сведения о песне — в IndexedDB. Играет песня из памяти телефона
   // по адресу blob: — он работает и без сети, и с погашенным экраном. Обложку отдаёт sw.js (off/c/<номер>).
-  // Прослушанное само не сохраняется (auto: false): звук шёл бы через сервер Пульса второй раз — только то, что человек скачал.
+  // Прослушанное сохраняет интерфейс (services/offline.js, useKeep); сколько ему места — off_cfg: лишнее уходит, начиная с давнего.
   (function () {
     if (!window.caches || !window.indexedDB || !window.isSecureContext) return;
     var BOX = 'pulse-off-1', subs = [], gen = 0, ctl = null, direct = true, urls = new Map();
@@ -765,13 +765,13 @@ return api;
       return caches.open(BOX).then(function (c) { return Promise.all(ids.map(function (id) { id = String(id); var u = urls.get(id); if (u) { urls.delete(id); setTimeout(function () { URL.revokeObjectURL(u); }, 600000); } return Promise.all([c.delete(at('a', id)), c.delete(at('c', id)), tx('readwrite', function (s) { return s.delete(id); })]).catch(function () {}); })); });
     }
     var CMD = {
-      off_list: list, off_cfg: function () { return Promise.resolve([]); }, off_del: function (a) { return del(a.ids || []); },
+      off_list: list, off_cfg: function (a) { return list().then(function (o) { var k = Object.keys(o).filter(function (x) { return !o[x].pin; }).sort(function (x, y) { return (o[y].used || 0) - (o[x].used || 0); }), n = 0, out = []; k.forEach(function (x) { n += o[x].size || 0; if (n > (a.limit || 0)) out.push(x); }); return out.length ? del(out).then(function () { return out; }) : out; }); }, off_del: function (a) { return del(a.ids || []); },
       off_stop: function () { gen++; if (ctl) try { ctl.abort(); } catch (e) {} return Promise.resolve(); },
       off_save: function (a) { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {} return save(a); },
       off_pin: function (a) { return list().then(function (o) { return Promise.all((a.ids || []).map(function (id) { var v = o[id]; if (!v) return null; v.pin = !!a.on; return put(String(id), v); })); }); },
     };
     P.offline = {
-      auto: false, ios: IOS,
+      ios: IOS,
       invoke: function (c, a) { return CMD[c] ? CMD[c](a || {}) : Promise.reject(new Error('нет команды ' + c)); },
       onProgress: function (f) { subs.push(f); return function () { subs = subs.filter(function (x) { return x !== f; }); }; },
       art: function (id) { return at('c', id); },
