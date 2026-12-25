@@ -1194,6 +1194,9 @@ pub fn run() {
             #[cfg(desktop)]
             extras::power_watch(app.handle().clone());
             updater::set_cache(app.path().app_cache_dir().ok());
+            // 25.12 тестовая сборка Windows сама смотрит тестовую ленту (а не выпуски): обновление видно в «Обновлениях»
+            #[cfg(windows)]
+            if !RELEASE { let _ = updater::set_test_feed(Some(updater::TEST_FEED_WIN.into())); }
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("pulsetest", |ctx, req, responder| {

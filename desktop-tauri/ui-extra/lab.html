@@ -921,6 +921,7 @@
   }
   try { window.__TAURI__.event.listen('pulse-upd', function (e) { var p = e.payload || {}; $('upSt').textContent = (p.label || '') + ' ' + Math.round((p.f || 0) * 100) + ' %'; }); } catch (x) {}
   $('upChk').onclick = async function () { try { await invoke('upd_test_feed', { url: null }); } catch (e) {} upLog('обычный канал: ' + upShow(await invoke('upd_check'))); };
+  try { if (/Windows/.test(navigator.userAgent)) $('upFeed').value = 'https://raw.githubusercontent.com/oqelon/pulsmusic.develop/tauri-migration/updates/tauri-test/win/test-latest.json'; } catch (x) {}
   $('upTest').onclick = async function () {
     var u = $('upFeed').value.trim(); if (!u) { $('upSt').textContent = 'Вставьте адрес тестовой ленты'; return; }
     try { var f = await invoke('upd_test_feed', { url: u }); upLog('тестовый канал: ' + f.feed + ' (эта сборка — ' + f.build + ')'); } catch (e) { upLog('тестовый канал не включился: ' + e); return; }

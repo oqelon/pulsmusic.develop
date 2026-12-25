@@ -35,6 +35,10 @@ const PKG_PREFIX: &str = "https://github.com/oqelon/pulsmusic.develop/releases/d
 /// тестовая лента может лежать и в самом репозитории (папка updates/tauri-test ветки tauri-migration)
 const TEST_RAW: &str = "https://raw.githubusercontent.com/oqelon/pulsmusic.develop/";
 
+/// лента тестовых сборок Windows (tools/test-feed-win.py)
+#[cfg(windows)]
+pub const TEST_FEED_WIN: &str = "https://raw.githubusercontent.com/oqelon/pulsmusic.develop/tauri-migration/updates/tauri-test/win/test-latest.json";
+
 /// номер тестовой сборки (CI задаёт PULSE_BUILD); у местной сборки — 0
 pub fn build_no() -> u64 { option_env!("PULSE_BUILD").and_then(|s| s.parse().ok()).unwrap_or(0) }
 /// тестовый канал разрешён только в тестовых сборках

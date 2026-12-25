@@ -12,6 +12,7 @@ use windows::Win32::Foundation;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Foundation::WAIT_OBJECT_0;
 use windows::Win32::Media::Audio;
+use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::SystemServices;
 use windows::Win32::System::Threading;
 
@@ -518,6 +519,42 @@ fn stream_instant(stream: &StreamInner) -> Result<crate::StreamInstant, StreamEr
     Ok(instant)
 }
 
+thread_local! {
+    /// Сколько кадров этот поток вывода уже отдал системе (у каждого потока вывода Пульса — своя нить).
+    static WRITTEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Через сколько секунд после вызова зазвучит начало нового куска. Любая ошибка часов — остаётся оценка по очереди.
+fn output_wait(stream: &StreamInner, frames_available: u32, sample_rate: crate::SampleRate) -> f64 {
+    let rate = sample_rate.0 as f64;
+    let written = WRITTEN.with(|w| {
+        let v = w.get();
+        w.set(v + frames_available as u64);
+        v
+    });
+    let queued = stream.max_frames_in_buffer.saturating_sub(frames_available) as f64 / rate;
+    let latency = unsafe { stream.audio_client.GetStreamLatency() }.unwrap_or(0) as f64 / 1e7;
+    let by_queue = queued + latency.clamp(0.0, 1.0);
+    let by_clock = unsafe {
+        let (mut pos, mut at, mut now, mut hz) = (0u64, 0u64, 0i64, 0i64);
+        let freq = stream.audio_clock.GetFrequency().unwrap_or(0);
+        let ok = freq > 0
+            && stream.audio_clock.GetPosition(&mut pos, Some(&mut at)).is_ok()
+            && QueryPerformanceCounter(&mut now).is_ok()
+            && QueryPerformanceFrequency(&mut hz).is_ok()
+            && hz > 0
+            && pos > 0;
+        if ok {
+            let age = (now as f64 / hz as f64 - at as f64 / 1e7).clamp(0.0, 0.1);
+            written as f64 / rate - pos as f64 / freq as f64 - age
+        } else {
+            0.0
+        }
+    };
+    let by_clock = if by_clock < 2.0 { by_clock } else { 0.0 };
+    by_queue.max(by_clock).clamp(0.0, 2.0)
+}
+
 /// Produce the input stream timestamp.
 ///
 /// `buffer_qpc_position` is the `qpc_position` returned via the `GetBuffer` call on the capture
@@ -551,9 +588,11 @@ fn output_timestamp(
     sample_rate: crate::SampleRate,
 ) -> Result<crate::OutputStreamTimestamp, StreamError> {
     let callback = stream_instant(stream)?;
-    let buffer_duration = frames_to_duration(frames_available, sample_rate);
+    // Пульс 25.12: прежде время звучания было «вызов + размер куска». На деле кусок зазвучит, когда доиграет всё, что уже
+    // отдано системе: берём большее из «очередь + задержка потока» и «отдано минус сыграно устройством по его часам».
+    let wait = output_wait(stream, frames_available, sample_rate);
     let playback = callback
-        .add(buffer_duration)
+        .add(std::time::Duration::from_secs_f64(wait))
         .expect("`playback` occurs beyond representation supported by `StreamInstant`");
     Ok(crate::OutputStreamTimestamp { callback, playback })
 }
