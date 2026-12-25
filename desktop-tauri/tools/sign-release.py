@@ -19,6 +19,8 @@ live = "--live" in sys.argv
 # программам на этих системах, что нового для них нет. updates/latest.json при этом не трогаем: по нему Android шлёт «Вышел Пульс»
 only = sys.argv[sys.argv.index("--mac-only") + 1] if "--mac-only" in sys.argv else None
 assert not (only and live), "--mac-only и --live вместе нельзя"
+# --mac-old <версия>: сборка для Mac опоздала, в релизе лежат файлы прошлой версии — Mac-программам говорим, что нового пока нет
+mac_old = sys.argv[sys.argv.index("--mac-old") + 1] if "--mac-old" in sys.argv else None
 REPO = "oqelon/pulsmusic.develop"
 PKG = f"https://github.com/{REPO}/releases/download/v{ver}/"
 here = os.path.dirname(os.path.abspath(__file__))
@@ -136,6 +138,7 @@ NOTES = {
 mac = {"version": ver, "engine": "tauri"}
 for arch, name in (("arm64", "Pulse-Mac-Apple-M.zip"), ("x64", "Pulse-Mac-Intel.zip")):
     a = asset(name); a["sig"] = sign("\n".join(["PULSE-MAC-V1", ver, arch, a["sha256"], str(a["size"])])); mac[arch] = a
+    if mac_old: a["shell"] = mac_old
 win = {"version": ver, "engine": "tauri"}
 a = asset("Pulse-Windows-Setup.exe"); a["sig"] = sign("\n".join(["PULSE-WIN-V1", ver, "x64", a["sha256"], str(a["size"])])); win["x64"] = a
 if only: a["shell"] = only
