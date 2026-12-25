@@ -25,13 +25,14 @@
   // ——— журнал плеера (диагностика перемотки, 22.11): каждая перемотка и события звука с точным временем —
   // сколько от команды «перемотать» до «перемотал» (seeked) и до «играет», куда на самом деле встал плеер.
   (function () {
-    var MLOG = 'pulse.tauritest.media', buf = [], seen = new WeakSet();
+    var MLOG = 'pulse.tauritest.media', buf = [], dirty = false, seen = new WeakSet();
     function mnote(a, ev, extra) {
       var src = String(a.currentSrc || a.src || ''); src = src.replace(/^.*\/\/(s|a)\//, '').slice(0, 10);
       buf.push({ ms: Date.now(), ev: ev, src: src, t: +(+a.currentTime || 0).toFixed(2), x: extra || '' });
-      if (buf.length > 300) buf.shift();
+      if (buf.length > 300) buf.shift(); dirty = true;
     }
-    setInterval(function () { if (buf.length) try { localStorage.setItem(MLOG, JSON.stringify(buf)); } catch (x) {} }, 1000);
+    // 25.12 пишем, только когда появилось новое: раньше весь журнал переписывался каждую секунду, даже без единого события
+    setInterval(function () { if (dirty) try { dirty = false; localStorage.setItem(MLOG, JSON.stringify(buf)); } catch (x) {} }, 1000);
     function watch(a) {
       if (seen.has(a)) return; seen.add(a);
       ['seeking', 'seeked', 'waiting', 'playing', 'stalled', 'canplay', 'loadedmetadata', 'error', 'ended'].forEach(function (ev) { a.addEventListener(ev, function () { mnote(a, ev, ev === 'error' && a.error ? 'код ' + a.error.code : ''); }); });
@@ -57,7 +58,10 @@
     var t = e && e.target; if (!t || t.tagName !== 'IMG' || n >= 30) return; n++;
     enote('img', 'не загрузилась: ' + String(t.currentSrc || t.src || '').split('?')[0].slice(0, 160));
   }, true); })();
-  setInterval(function () { try { localStorage.setItem('pulse.tauritest.alive', JSON.stringify({ t: Date.now(), page: location.hash || location.pathname, nodes: document.body ? document.body.getElementsByTagName('*').length : 0, title: ((document.querySelector('.main .page h1') || {}).textContent || '').slice(0, 60) })); } catch (x) {} }, 1000);
+  // 25.12 отметка «окно живо» — для журнала запусков. Была раз в секунду всегда (остаток тестовой сборки 22.11), и в свёрнутом Пульсе тоже;
+  // теперь раз в 30 с, пока окно видно, и в момент сворачивания
+  var alive = function () { try { localStorage.setItem('pulse.tauritest.alive', JSON.stringify({ t: Date.now(), page: location.hash || location.pathname, nodes: document.body ? document.body.getElementsByTagName('*').length : 0, title: ((document.querySelector('.main .page h1') || {}).textContent || '').slice(0, 60) })); } catch (x) {} };
+  setInterval(function () { if (!document.hidden) alive(); }, 30000); alive(); document.addEventListener && document.addEventListener('visibilitychange', alive);
 
   var T = window.__TAURI__;
   if (!T || !T.core) { console.error('[pulse] нет связи с программой (__TAURI__)'); return; }

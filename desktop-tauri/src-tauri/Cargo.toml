@@ -69,3 +69,7 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 # только для проверки в CI (.github/workflows/qa-desktop.yml): на Windows окно открывает порт отладки WebView2 9222,
 # чтобы автоматический обход нажимал кнопки настоящей программы. В выпускные сборки не входит.
 qa-cdp = []
+
+# 25.12 одна правка для Android — см. vendor/cpal/PULSE.md
+[patch.crates-io]
+cpal = { path = "vendor/cpal" }

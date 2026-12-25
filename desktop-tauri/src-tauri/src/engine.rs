@@ -46,7 +46,7 @@ const RAMP: f32 = 0.006;
 const CUT_FADE: f32 = 0.010;
 /// сглаживание громкости: шаги ползунка (раз в 20 мс) не должны быть слышны ступеньками
 const VOL_TAU: f32 = 0.020;
-const TAP: usize = 4096;
+const TAP: usize = 65536;   // 25.12 с запасом на задержку вывода (Android, Bluetooth — до секунды)
 
 fn f32_get(a: &AtomicU32) -> f32 { f32::from_bits(a.load(Ordering::Relaxed)) }
 fn f32_set(a: &AtomicU32, v: f32) { a.store(v.to_bits(), Ordering::Relaxed) }
@@ -259,6 +259,22 @@ impl Voice {
     }
 }
 
+/// отдано системе: момент последнего куска, сколько в нём кадров, через сколько секунд после вызова прозвучит его начало
+struct Heard { at: Instant, n: usize, lat: f64 }
+/// сколько кадров с конца записанного ещё не прозвучало (lead — на сколько секунд показать раньше: ответ окну идёт не мгновенно)
+fn not_heard(n: usize, lat: f64, since: f64, lead: f64, rate: usize) -> usize { ((lat - since - lead) * rate as f64 + n as f64).max(0.0) as usize }
+fn levels_of(b: &[[f32; 2]], w: usize, back: usize, rate: usize) -> [f32; 4] {
+    let cap = b.len();
+    let long = (rate / 20).clamp(256, cap / 2); let short = (rate / 100).max(32); let step = (rate / 200).max(16);
+    let back = back.min(cap - long - 1);
+    let at = |i: usize| b[(w + 2 * cap - back - long + i) % cap];
+    let rms = |a: usize, z: usize| { let mut s = [0f64; 2]; for i in a..z { let x = at(i); for c in 0..2 { s[c] += (x[c] as f64) * (x[c] as f64); } } let n = (z - a).max(1) as f64; [(s[0] / n).sqrt() as f32, (s[1] / n).sqrt() as f32] };
+    let r = rms(0, long);
+    let mut p = [0f32; 2]; let mut z = long;
+    while z >= short + step { let q = rms(z - short, z); for c in 0..2 { p[c] = p[c].max(q[c]); } z -= step; }
+    [r[0], r[1], p[0], p[1]]
+}
+
 #[derive(Clone, Copy, Default)]
 struct EqParams { on: bool, g: [f32; 10], pre: f32, lim: bool, ver: u64 }
 
@@ -270,6 +286,8 @@ pub struct Shared {
     tap: Mutex<(Vec<f32>, usize)>,
     /// то же, но левый и правый каналы отдельно — для индикаторов уровня
     tap_lr: Mutex<(Vec<[f32; 2]>, usize)>,
+    /// 25.12 когда и сколько отдано системе и через сколько это прозвучит — чтобы индикаторы показывали то, что слышно сейчас
+    heard: Mutex<Heard>,
     device: Mutex<String>,
     device_now: Mutex<String>,
     /// 0.44.1 выбранное устройство не открылось (занято другой программой, отключено) — почему; звук тем временем
@@ -289,6 +307,7 @@ pub struct Shared {
     dlog: Mutex<(u64, VecDeque<(u64, u64, String)>)>,
 }
 impl Shared {
+    fn ahead(&self, lead: f64) -> usize { self.heard.lock().map(|h| not_heard(h.n, h.lat, h.at.elapsed().as_secs_f64(), lead, self.out_rate.load(Ordering::Relaxed) as usize)).unwrap_or(0) }
     fn new() -> Shared {
         Shared {
             voices: Mutex::new(Vec::new()),
@@ -297,6 +316,7 @@ impl Shared {
             eq: Mutex::new(EqParams { pre: 1.0, ver: 1, ..Default::default() }),
             tap: Mutex::new((vec![0.0; TAP], 0)),
             tap_lr: Mutex::new((vec![[0.0; 2]; TAP], 0)),
+            heard: Mutex::new(Heard { at: Instant::now(), n: 0, lat: 0.0 }),
             device: Mutex::new(String::new()),
             device_now: Mutex::new(String::new()),
             dev_err: Mutex::new(String::new()),
@@ -646,17 +666,16 @@ impl Engine {
     pub fn tap(&self, n: usize) -> Vec<f32> {
         let Ok(t) = self.sh.tap.lock() else { return vec![] };
         let n = n.min(TAP);
+        let back = self.sh.ahead(0.0).min(TAP - n);
         let (b, w) = (&t.0, t.1);
-        (0..n).map(|i| b[(w + TAP - n + i) % TAP]).collect()
+        (0..n).map(|i| b[(w + 2 * TAP - back - n + i) % TAP]).collect()
     }
-    /// Уровень левого и правого каналов за последние ~50 мс (среднеквадратичный, 0…1).
-    pub fn levels(&self) -> [f32; 2] {
-        let Ok(t) = self.sh.tap_lr.lock() else { return [0.0; 2] };
-        let n = (self.out_rate() as usize / 20).clamp(256, TAP);
-        let (b, w) = (&t.0, t.1);
-        let mut s = [0f64; 2];
-        for i in 0..n { let x = b[(w + TAP - n + i) % TAP]; for c in 0..2 { s[c] += (x[c] as f64) * (x[c] as f64); } }
-        [(s[0] / n as f64).sqrt() as f32, (s[1] / n as f64).sqrt() as f32]
+    /// Уровни того, что звучит из динамика прямо сейчас, 0…1: [Л, П, Л пик, П пик]. Первые два — среднеквадратичный за 50 мс (для стрелок),
+    /// вторые — квазипиковый: наибольший за последние 45 мс из отрезков по 10 мс (для светящихся полос).
+    pub fn levels(&self) -> [f32; 4] {
+        let Ok(t) = self.sh.tap_lr.lock() else { return [0.0; 4] };
+        let rate = self.out_rate() as usize;
+        levels_of(&t.0, t.1, self.sh.ahead(0.018), rate)
     }
     pub fn out_rate(&self) -> u32 { self.sh.out_rate.load(Ordering::Relaxed) }
     pub fn set_device(&self, name: String) {
@@ -1297,7 +1316,7 @@ fn build_stream(sh: Arc<Shared>, name: &str, strict: bool) -> Result<(cpal::Stre
             let mut m = Master::new();
             let mut last: Option<Instant> = None;
             let err = err.clone();
-            dev.build_output_stream(&scfg, move |data: &mut [$t], _| {
+            dev.build_output_stream(&scfg, move |data: &mut [$t], info: &cpal::OutputCallbackInfo| {
                 let t0 = Instant::now();
                 let frames = data.len() / ch.max(1);
                 // система позвала вывод заметно позже, чем кончился прошлый кусок, — пропуск не по нашей вине
@@ -1305,6 +1324,14 @@ fn build_stream(sh: Arc<Shared>, name: &str, strict: bool) -> Result<(cpal::Stre
                 last = Some(t0);
                 ST.cb_frames.store(frames as u64, Relaxed);
                 m.render(&sh2, frames, rate);
+                let ts = info.timestamp();
+                let l = ts.playback.duration_since(&ts.callback).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+                if let Ok(mut h) = sh2.heard.try_lock() {
+                    // оценка системы чуть дрожит — сглаживаем, а смену устройства (наушники) принимаем сразу
+                    let l = if l > 0.0 && l < 3.0 { l } else { h.lat };
+                    h.lat = if (l - h.lat).abs() > 0.12 { l } else { h.lat + (l - h.lat) * 0.08 };
+                    h.at = t0; h.n = frames;
+                }
                 for i in 0..frames {
                     let (l, r) = (m.mix[i * 2], m.mix[i * 2 + 1]);
                     for c in 0..ch { data[i * ch + c] = $conv(if ch == 1 { (l + r) * 0.5 } else if c == 0 { l } else if c == 1 { r } else { 0.0 }); }
@@ -1562,6 +1589,28 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 25.12 индикаторы показывают то, что слышно, а не то, что только отдано системе
+    #[test]
+    fn meters_show_what_is_heard() {
+        let rate = 48000usize;
+        // отдан кусок 960 кадров, до динамика 200 мс: сразу после вызова не прозвучало 200 мс + сам кусок, через 220 мс — ничего
+        assert_eq!(not_heard(960, 0.2, 0.0, 0.0, rate), 10560);
+        assert_eq!(not_heard(960, 0.2, 0.22, 0.0, rate), 0);
+        assert_eq!(not_heard(960, 0.0, 0.05, 0.0, rate), 0);
+        // в записи тишина, а последние 200 мс — громкий тон: пока он не дошёл до динамика, уровень ноль
+        let mut b = vec![[0f32; 2]; TAP]; let w = 30000;
+        for i in 0..9600 { let x = (i as f32 * 0.13).sin(); b[w - 9600 + i] = [x, x * 0.5]; }
+        let q = levels_of(&b, w, 9600, rate); assert!(q.iter().all(|x| *x < 1e-6), "{q:?}");
+        let q = levels_of(&b, w, 0, rate); assert!((q[0] - 0.7071).abs() < 0.01 && (q[1] - 0.3535).abs() < 0.01, "{q:?}");
+        // ровный тон: средний и пиковый показывают одно и то же
+        assert!((q[2] - q[0]).abs() < 0.02, "{q:?}");
+        // короткий удар 10 мс: пиковый его видит, средний — намного ниже
+        let mut b = vec![[0f32; 2]; TAP]; for i in 0..480 { let x = (i as f32 * 0.13).sin(); b[w - 900 + i] = [x, x]; }
+        let q = levels_of(&b, w, 0, rate); assert!(q[2] > 0.6 && q[0] < 0.35, "{q:?}");
+        // запись по кругу: у начала буфера ничего не ломается
+        let _ = levels_of(&b, 3, TAP * 2, rate);
+    }
 
     // 22.12 системный плеер: сообщаем о переменах и расхождении, а не по таймеру
     #[test]
