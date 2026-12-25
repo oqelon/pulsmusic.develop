@@ -29,6 +29,7 @@ mod ldb;
 mod library;
 mod localfile;
 mod migrate;
+mod offline;
 mod resp;
 mod sacd;
 mod secrets;
@@ -968,6 +969,16 @@ fn eng() -> Result<&'static engine::Engine, String> { engine::get().ok_or_else(|
 #[tauri::command] fn engine_eq(on: bool, g: Vec<f32>, pre: f32, lim: bool) -> Result<(), String> { eng()?.set_eq(on, g, pre, lim); Ok(()) }
 // 0.44 сигнал для визуализаторов (~30 раз в секунду) — сырыми байтами (f32, little-endian), а не JSON-массивом из 2048
 // чисел; и не в главном потоке (там же окно). В интерфейсе — new Float32Array(ответ), см. engineAudio.js tap()
+// 25.12 песни без интернета (offline.rs)
+#[tauri::command(async)] fn off_list() -> serde_json::Value { offline::list() }
+#[tauri::command(async)] fn off_del(ids: Vec<String>) -> Result<(), String> { offline::del(&ids) }
+#[tauri::command(async)] fn off_stop() { offline::stop(); }
+#[tauri::command(async)] fn off_touch(id: String) { offline::touch(&id); }
+#[tauri::command(async)] fn off_pin(ids: Vec<String>, on: bool) -> Result<(), String> { offline::pin(&ids, on) }
+#[tauri::command(async)] fn off_cfg(limit: f64, q: String) -> Result<Vec<String>, String> { offline::cfg(limit.max(0.0) as u64, q) }
+#[tauri::command] async fn off_save(app: tauri::AppHandle, id: String, url: String, cover: Option<String>, pin: bool, q: String, meta: serde_json::Value) -> Result<offline::Item, String> {
+    use tauri::Emitter; let i2 = id.clone(); offline::save(&id, &url, cover, pin, q, meta, move |f| { if pin { let _ = app.emit("pulse-offline", (i2.clone(), f)); } }).await
+}
 #[tauri::command(async)] fn engine_levels() -> Result<[f32; 4], String> { Ok(eng()?.levels()) }
 #[tauri::command(async)] fn engine_tap(n: usize) -> Result<tauri::ipc::Response, String> { let v = eng()?.tap(n); let mut b = Vec::with_capacity(v.len() * 4); for x in v { b.extend_from_slice(&x.to_le_bytes()); } Ok(tauri::ipc::Response::new(b)) }
 #[tauri::command] fn engine_stats() -> Result<serde_json::Value, String> { Ok(eng()?.stats()) }
@@ -1164,7 +1175,8 @@ pub fn run() {
             if !RELEASE { if let Some(m) = lab_media(app.handle()) { lab::setup(m); } }
             else { let h = app.handle().clone(); tauri::async_runtime::spawn(async move { let _ = open_ui(h).await; }); }
             engine::start(Some(app.handle().clone()));
-            engine::set_resolver(Box::new(|id, tok, q| yaresolve::resolve(id, tok, q)));   // 21.12 очередь движка в фоне
+            if let Err(e) = offline::init(data_dir(app.handle()).join("offline")) { eprintln!("[offline] {e}"); }
+            engine::set_resolver(Box::new(|id, tok, q| if offline::has(id) { Ok(format!("pulseya://s/{}{}", offline::PRE, id.split(':').next().unwrap_or(id))) } else { yaresolve::resolve(id, tok, q) }));   // 21.12 очередь движка в фоне
             engine::set_station(Box::new(|st, after, tok| yaresolve::station(st, after, tok).map(|l| l.into_iter().map(|t| {
                 let meta = serde_json::json!({ "id": t["id"], "title": t["title"], "artist": t["artist"], "album": t["album"]["title"].as_str().unwrap_or(""), "cover": t["cover"].as_str().unwrap_or(""), "track": t });
                 engine::NbItem { url: String::new(), id: meta["id"].as_str().unwrap_or("").to_string(), meta, ..Default::default() }
@@ -1205,7 +1217,7 @@ pub fn run() {
                 responder.respond(r);
             });
         })
-        .invoke_handler(tauri::generate_handler![fit_set, live_go, live_ok, live_seen, appicon_get, appicon_set, mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, local_cover_set, local_cover_reset, local_pic_read, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_keep, ota_ok, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_levels, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
+        .invoke_handler(tauri::generate_handler![off_list, off_del, off_stop, off_save, off_touch, off_pin, off_cfg, fit_set, live_go, live_ok, live_seen, appicon_get, appicon_set, mini_open, save_image, pick_files, save_report, env_info, open_ui, ya_fmt, lab_streams, lab_ya_log, lab_ya_log_last, lab_ya_recent, lab_nav_log, local_list, local_pick, local_pick_files, local_add, local_remove, local_rescan, local_hide, local_unhide, local_reveal, local_cover_set, local_cover_reset, local_pic_read, dsd_info, pack_info, dsd_convert, migrate_status, migrate_applied, migrate_restored, migrate_rerun, migrate_restore, social_get, social_set, social_old, ya_add, token_set, ya_login, engine_create, engine_keep, ota_ok, engine_drop, engine_open, engine_play, engine_pause, engine_seek, engine_volume, engine_rate, engine_state, engine_neighbors, engine_diag, device_name, engine_eq, engine_levels, engine_tap, engine_info, engine_stats, engine_devices, engine_devices_info, engine_set_device, upd_check, upd_prepare, upd_install, upd_restart, upd_ready, upd_test_feed, cd_piece, cd_drives, cd_begin, cd_put, cd_burn, cd_eject, cd_cancel, cdw_pick_files, cdw_pick_folder, cdw_add_paths, cdw_pick_out, cdw_open, cdw_write, cdw_finish, cdw_abort, cdw_reveal, discord_enable, discord_set, discord_state, online_get, dev_unlock, dev_devtools, perf_info, perf_slow, perf_unsafe, perf_relaunch, audio_cors, app_version, ya_http, last_crash])
         .build(ctx)
         .expect("не удалось запустить Пульс (Tauri)")
         .run(|app, ev| match ev {

@@ -1536,6 +1536,7 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
     let t0 = Instant::now();
     let (mut seen_under, mut seen_late, mut seen_slow) = (0u64, 0u64, 0u64);
     let mut told: Option<Told> = None;
+    let (mut turn, mut kept) = (0u32, String::new());
     loop {
         std::thread::sleep(Duration::from_millis(50));
         let rate = sh.out_rate.load(Ordering::Relaxed);
@@ -1577,6 +1578,15 @@ fn event_thread(sh: Arc<Shared>, app: tauri::AppHandle) {
             // 21.12 копия очереди на исходе — продолжение станцией (если окно так попросило)
             if v.playing.load(Ordering::Relaxed) { if let Some(e) = get() { e.fill(&v, false); } }
         }
+        // 25.12 кеш прослушанного: песня играет больше 15 с — сохраняем на устройство (offline.rs). Здесь, а не в окне: свёрнутое окно Android стоит
+        turn = turn.wrapping_add(1);
+        if turn % 40 == 0 { if let Some(v) = get().and_then(|e| e.main_voice()) { if v.playing.load(Relaxed) && v.position(rate) > 15.0 {
+            let cur = v.nb.try_lock().ok().and_then(|n| n.cur.clone());
+            if let Some(c) = cur { let id = if c.id.is_empty() { c.meta["id"].as_str().unwrap_or("").to_string() } else { c.id.clone() }; let key = format!("{}|{id}", v.id);
+                let (d, want) = (f64_get(&v.dur), c.meta["dur"].as_f64().unwrap_or(0.0));
+                if !id.is_empty() && !c.url.is_empty() && key != kept { kept = key; if !(want > 0.0 && d.is_finite() && d < want * 0.9) { crate::offline::played(&app, &id, &c.url, c.meta); } }   // короче, чем должна, — отрывок без подписки, не храним
+            }
+        } } }
         // 22.12 системному плееру — только перемены и расхождения (обычно 1–3 сообщения на трек, без таймеров)
         if let (Some(f), Some(v)) = (ON_STATE.get(), get().and_then(|e| e.main_voice())) {
             let s = Engine::voice_main(&v, rate);

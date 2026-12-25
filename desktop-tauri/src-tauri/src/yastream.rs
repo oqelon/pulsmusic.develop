@@ -131,6 +131,7 @@ pub fn recent(n: usize) -> Vec<String> {
 /// Что узнали о звуке по первым байтам (частота, разрядность).
 pub fn fmt_of(url: &str) -> Option<Fmt> {
     let id = url.trim_start_matches("pulseya://s/").trim_start_matches("http://pulseya.localhost/s/");
+    if id.starts_with(crate::offline::PRE) { return crate::offline::fmt(id); }
     fmts().lock().ok()?.get(id).copied()
 }
 
@@ -388,10 +389,11 @@ async fn blocks(id: &str, urls: &[String], key: &Option<Vec<u8>>, i0: u64, i1: u
 }
 
 /// Для аудиодвижка: тип звука трека (по кодеку от Яндекса).
-pub fn mime_of_id(id: &str) -> Option<&'static str> { reg().lock().ok()?.get(id).map(|e| e.mime) }
+pub fn mime_of_id(id: &str) -> Option<&'static str> { if id.starts_with(crate::offline::PRE) { return crate::offline::mime(id); } reg().lock().ok()?.get(id).map(|e| e.mime) }
 
 /// Для аудиодвижка: байты [a, b] трека (расшифрованные, через кэш и прогрев). → (длина файла, данные)
 pub async fn read_range(id: &str, a: u64, b: u64) -> Result<(u64, Vec<u8>), String> {
+    if id.starts_with(crate::offline::PRE) { return crate::offline::read(id, a, b); }   // 25.12 скачанная песня
     let (urls, key) = {
         let r = reg().lock().map_err(|_| "реестр".to_string())?;
         let e = r.get(id).ok_or_else(|| "нет такого звука".to_string())?;
@@ -423,7 +425,21 @@ pub async fn read_range(id: &str, a: u64, b: u64) -> Result<(u64, Vec<u8>), Stri
     Ok((total, out))
 }
 
+/// небольшой файл с серверов Яндекса (обложка скачанной песни)
+pub async fn small_get(u: &str, max: usize) -> Result<Vec<u8>, String> {
+    if !yandex_host(u) { return Err("чужой адрес".into()); }
+    let r = client().get(u).send().await.map_err(|e| e.to_string())?; if !r.status().is_success() { return Err(r.status().to_string()); }
+    if r.content_length().unwrap_or(0) as usize > max { return Err("слишком большой".into()); }
+    let b = r.bytes().await.map_err(|e| e.to_string())?; if b.is_empty() || b.len() > max { return Err("размер".into()); } Ok(b.to_vec())
+}
+
 async fn serve_inner(id: &str, range: Option<String>) -> Response<Vec<u8>> {
+    if id.starts_with(crate::offline::PRE) {
+        let mime = crate::offline::mime(id).unwrap_or("audio/mpeg");
+        let total = match crate::offline::read(id, 0, 0) { Ok((t, _)) if t > 0 => t, _ => return resp::plain(StatusCode::NOT_FOUND, "песни нет среди скачанных") };
+        let (a, b) = match range.as_deref().and_then(resp::parse_want) { Some(Want::From(s, _)) if s >= total => return resp::not_satisfiable(&total.to_string()), Some(Want::From(s, None)) => (s, s + CHUNK - 1), Some(Want::From(s, Some(e))) => (s, e.min(s + EXPLICIT_MAX - 1)), Some(Want::Suffix(n)) => (total - n.min(total).min(EXPLICIT_MAX), total - 1), None => (0, CHUNK - 1) };
+        return match crate::offline::read(id, a, b.min(total - 1)) { Ok((_, d)) => { let whole = a == 0 && d.len() as u64 == total; resp::media(mime, d, if whole { None } else { Some((a, total.to_string())) }, "no-store") } Err(e) => resp::plain(StatusCode::INTERNAL_SERVER_ERROR, &e) };
+    }
     let (urls, key, mime, chunk) = {
         let Ok(r) = reg().lock() else { return resp::plain(StatusCode::INTERNAL_SERVER_ERROR, "реестр") };
         match r.get(id) {
