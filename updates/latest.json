@@ -1,19 +1,15 @@
 {
-  "version": "0.90.6",
-  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.90.6/pulse-app-0.90.6.zip",
-  "sha256": "f9e30e7214a9f664d2e56560e9189617b7535b3097a2a391c1cc77183a4b265c",
+  "version": "0.90.7",
+  "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/v0.90.7/pulse-app-0.90.7.zip",
+  "sha256": "7183a28269a4ef5bc0bace1b60d592b0fecae7c816ad4426016c18ad3525d611",
   "size": 1155195,
   "minElectron": "33.2.1",
   "date": "2026-12-25",
   "installer": "https://github.com/oqelon/pulsmusic.develop/releases/latest",
   "notes": [
-    "Меню, окна и листы в одном стиле: более плотный шрифт, одинаковые заголовки и подписи во всём Пульсе, в Искре тоже",
-    "«Поделиться картинкой» заново: шесть стилей в духе наших постеров, цвет из обложки или свой, размер для ленты и для сторис. Обложка песни больше не пропадает",
-    "Веб-версия, в том числе на iPhone: песни можно скачать и слушать без интернета. Кнопка «Скачать» в «Любимых треках» и в меню песни",
-    "Студия на телефоне: проигрыватель больше не уменьшается при переключении песен",
-    "При быстром переключении больше не показывается длина предыдущей песни"
+    "Легче для процессора и батареи: скрытый значок загрузки больше не перерисовывается, пока играет музыка и открыт мини-плеер или большой плеер"
   ],
   "engine": "tauri",
   "online": "https://pulse-online.pulsmusic.workers.dev",
-  "sig": "uHkd9/piv63vXB5+LpUd5k4c/r8w1k97nbvNhiZ+YmDTyvJmjme9VvtKQRAEdDcY2vo7u+rhm24EVCHZUWluBw=="
+  "sig": "Z8yOAY6HbisHVhAPmxEaettN9djD3KmnFB/HNZWh9IJNqEMKvpXGyAI7rEgvrbyiSjOm7+u3VVtaxK8byjgBAA=="
 }
