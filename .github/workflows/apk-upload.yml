@@ -7,6 +7,7 @@ on:
     branches: ['apk-upload-*']
 permissions:
   contents: write
+  actions: read
 jobs:
   up:
     runs-on: ubuntu-latest
@@ -17,7 +18,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${GITHUB_REF_NAME#apk-upload-}"
+          # 25.12 Mac-сборка ждёт очереди GitHub: Windows берём из того же выпускного запуска, для Mac — файлы 0.90.3 (заменятся, когда сборка пройдёт)
+          gh run download 51744221989 -R "$GITHUB_REPOSITORY" -n win-x86_64-pc-windows-msvc -D up
           ls -la up
+          gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "v$VER" -R "$GITHUB_REPOSITORY" --latest=false --target 12efe7b5b7e2d5b2ee33cc90ebf6828062e03bf5 --title "Пульс $VER — версия Альфа" --notes "Пульс $VER — версия Альфа."
           sha256sum up/*
           gh release upload "v$VER" up/* -R "$GITHUB_REPOSITORY" --clobber
           # 21.12 версии на Electron больше нет: выпуск с подписанными APK — «последний» на GitHub (тестовые android-test-* сюда не попадают)
