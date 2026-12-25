@@ -1,0 +1,10 @@
+{
+  "version": "0.38.0",
+  "engine": "tauri",
+  "x64": {
+    "url": "https://github.com/oqelon/pulsmusic.develop/releases/download/win-test-276/Pulse-Tauri-Test-Windows-Setup.exe",
+    "sha256": "4b952796a12c15e6fd3d3dc2cc365ea855f067add64d86d8d60569688f2446c2",
+    "size": 55154383,
+    "sig": "/fig6QA3ACSetAqekipt9gJO7nYJiZ7KLYLspSDBhl0A93B9wTyKuN7ehPnqKb9+2bt9AHOFYm9V678FiOBDCA=="
+  }
+}

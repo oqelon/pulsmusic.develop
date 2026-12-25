@@ -1,0 +1,14 @@
+{
+  "version": "0.38.0",
+  "engine": "tauri",
+  "build": 276,
+  "url": "https://raw.githubusercontent.com/oqelon/pulsmusic.develop/tauri-migration/updates/tauri-test/win/test-latest.json",
+  "sha256": "4b952796a12c15e6fd3d3dc2cc365ea855f067add64d86d8d60569688f2446c2",
+  "size": 55154383,
+  "minElectron": "999.0.0",
+  "notes": [
+    "Индикаторы на всех проигрывателях идут вместе со звуком",
+    "Тестовая сборка теперь сама находит обновления"
+  ],
+  "sig": "AFFXXRIxz6bv7anGCpuqmNFy0p5og7RnGAwVQNXcdusYXoxclIKREAbhxIaqpBs+da96z25ORGGXlFgTOBsdAg=="
+}
