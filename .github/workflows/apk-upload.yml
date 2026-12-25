@@ -18,10 +18,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${GITHUB_REF_NAME#apk-upload-}"
-          # 25.12 Mac-сборка ждёт очереди GitHub: Windows берём из того же выпускного запуска, для Mac — файлы 0.90.4 (заменятся, когда сборка пройдёт)
-          gh run download 51758718996 -R "$GITHUB_REPOSITORY" -n win-x86_64-pc-windows-msvc -D up
+          # 25.12 Mac-сборка ждёт очереди GitHub: Windows берём из того же выпускного запуска, для Mac — файлы 0.90.5 (заменятся, когда сборка пройдёт)
+          gh run download 51766321630 -R "$GITHUB_REPOSITORY" -n win-x86_64-pc-windows-msvc -D up
           ls -la up
-          gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "v$VER" -R "$GITHUB_REPOSITORY" --latest=false --target e1f60061108e42481570de37f6f7eeee3e385a4b --title "Пульс $VER — версия Альфа" --notes "Пульс $VER — версия Альфа."
+          gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "v$VER" -R "$GITHUB_REPOSITORY" --latest=false --target 531e72d0fd57f1f70d5672e66816251fab2d7e92 --title "Пульс $VER — версия Альфа" --notes "Пульс $VER — версия Альфа."
           sha256sum up/*
           gh release upload "v$VER" up/* -R "$GITHUB_REPOSITORY" --clobber
           # 21.12 версии на Electron больше нет: выпуск с подписанными APK — «последний» на GitHub (тестовые android-test-* сюда не попадают)
