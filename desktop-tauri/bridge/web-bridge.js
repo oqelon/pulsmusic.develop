@@ -232,6 +232,91 @@
     return Promise.resolve({ ok: true });
   };
 
+  // ——— 25.12 песни без интернета. Те же команды, что у движка программы (offline.rs): список, скачать, удалить, остановить.
+  // Звук и обложка лежат в Cache Storage этого сайта, сведения о песне — в IndexedDB. Играет песня из памяти телефона
+  // по адресу blob: — он работает и без сети, и с погашенным экраном. Обложку отдаёт sw.js (off/c/<номер>).
+  // Прослушанное само не сохраняется (auto: false): звук шёл бы через сервер Пульса второй раз — только то, что человек скачал.
+  (function () {
+    if (!window.caches || !window.indexedDB || !window.isSecureContext) return;
+    var BOX = 'pulse-off-1', subs = [], gen = 0, ctl = null, direct = true, urls = new Map();
+    var at = function (k, id) { return new URL('off/' + k + '/' + id, location.origin + location.pathname.replace(/[^/]*$/, '')).href; };
+    var dbp = null;
+    function db() {
+      if (!dbp) { dbp = new Promise(function (ok, no) { var q = indexedDB.open('pulse-off', 1); q.onupgradeneeded = function () { q.result.createObjectStore('m'); }; q.onsuccess = function () { q.result.onclose = q.result.onversionchange = function () { try { q.result.close(); } catch (e) {} dbp = null; }; ok(q.result); }; q.onerror = function () { no(q.error); }; }); dbp.catch(function () { dbp = null; }); }
+      return dbp;
+    }
+    function tx(mode, f) { return db().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction('m', mode), r = f(t.objectStore('m')); t.oncomplete = function () { ok(r && r.result); }; t.onerror = t.onabort = function () { no(t.error || new Error('место на устройстве закончилось')); }; }); }); }
+    var put = function (id, v) { return tx('readwrite', function (s) { return s.put(v, id); }); };
+    var full = function (e) { return /quota/i.test(String((e && e.name) || '') + String((e && e.message) || '')) ? new Error('место на устройстве закончилось') : e; };
+    function list() {
+      return Promise.all([db().then(function (d) { return new Promise(function (ok, no) { var o = {}, q = d.transaction('m').objectStore('m').openCursor(); q.onsuccess = function () { var c = q.result; if (!c) return ok(o); o[c.key] = c.value; c.continue(); }; q.onerror = function () { no(q.error); }; }); }),
+        caches.open(BOX).then(function (c) { return c.keys(); })]).then(function (r) {
+        var o = r[0], have = {}; r[1].forEach(function (q) { var m = q.url.match(/\/off\/a\/(\d+)$/); if (m) have[m[1]] = 1; });
+        // телефон мог сам освободить место: чего на самом деле нет, того нет и в списке
+        Object.keys(o).forEach(function (k) { if (!have[k]) { delete o[k]; tx('readwrite', function (s) { return s.delete(k); }).catch(function () {}); } });
+        return o;
+      });
+    }
+    // Файл: сначала прямо у Яндекса, а если он не разрешает странице читать файл — через сервер Пульса
+    function get(u, sig) {
+      var via = function () { return fetch(PROXY + '/ya?u=' + encodeURIComponent(u), { credentials: 'omit', cache: 'no-store', signal: sig }); };
+      if (!direct) return via();
+      return fetch(u, { credentials: 'omit', cache: 'no-store', signal: sig, referrerPolicy: 'no-referrer' }).then(function (r) { if (!r.ok) return via(); return r; }, function (e) { if (e && e.name === 'AbortError') throw e; if (navigator.onLine === false) throw new Error('Нет интернета'); direct = false; return via(); });
+    }
+    function save(a) {
+      var id = String(a.id || ''); if (!/^\d+$/.test(id)) return Promise.reject(new Error('не песня Яндекса'));
+      var my = gen, C = new AbortController(); ctl = C; var last = Date.now(), dead = setInterval(function () { if (Date.now() - last > 25000) C.abort(); }, 3000);
+      var stop = function () { if (my !== gen) throw new Error('остановлено'); };
+      return get(a.url, C.signal).then(function (r) {
+        stop(); if (!r.ok) throw new Error('Яндекс ответил ' + r.status);
+        var type = r.headers.get('content-type') || ''; if (/json|html|xml/.test(type)) throw new Error('вместо звука пришёл ответ сервера');
+        var need = +(r.headers.get('content-length') || r.headers.get('x-size') || 0), guess = (a.kbps || 0) * 125 * ((a.meta && a.meta.dur) || 0), n = 0, parts = [];
+        if (r.headers.get('content-encoding')) need = 0;
+        var tell = function () { var f = need || guess; if (f) subs.forEach(function (s) { s([id, Math.min(0.99, n / f)]); }); };
+        var body = r.body && r.body.getReader ? (function () { var rd = r.body.getReader(); var step = function () { return rd.read().then(function (x) { if (my !== gen) { try { rd.cancel(); } catch (e) {} stop(); } if (x.done) return; last = Date.now(); parts.push(x.value); n += x.value.length; tell(); return step(); }); }; return step(); })() : r.arrayBuffer().then(function (b) { parts = [b]; n = b.byteLength; });
+        return body.then(function () {
+          stop(); // оборванный файл не храним: он замолчал бы посреди песни
+          if (n < 20000 || (need && n < need) || (guess && n < guess * 0.8)) throw new Error('загрузка оборвалась');
+          var mime = /aac|mp4|m4a/i.test(String(a.codec || '') + type) ? (/aac/i.test(type) ? 'audio/aac' : 'audio/mp4') : 'audio/mpeg';
+          return { blob: new Blob(parts, { type: mime }), mime: mime, n: n };
+        });
+      }).then(function (f) {
+        clearInterval(dead);
+        return caches.open(BOX).then(function (c) {
+          var pic = a.cover && /^https:/.test(a.cover) ? get(a.cover).then(function (r) { return r.ok && /^image\//.test(r.headers.get('content-type') || '') ? r.blob() : null; }).then(function (b) { return b ? c.put(at('c', id), new Response(b, { headers: { 'content-type': b.type || 'image/jpeg' } })).then(function () { return true; }) : false; }).catch(function () { return false; }) : Promise.resolve(false);
+          return c.put(at('a', id), new Response(f.blob, { headers: { 'content-type': f.mime, 'content-length': String(f.n) } })).then(function () { return pic; }).then(function (art) {
+            stop(); var v = { size: f.n, mime: f.mime, codec: a.codec || 'mp3', pin: !!a.pin, used: Math.floor(Date.now() / 1000), q: a.q || '', meta: a.meta || null, art: art }; return put(id, v).then(function () { return v; });
+          });
+        });
+      }).catch(function (e) { clearInterval(dead); if (my !== gen) e = new Error('остановлено'); return del([id]).then(function () { throw full(e); }); });
+    }
+    function del(ids) {
+      return caches.open(BOX).then(function (c) { return Promise.all(ids.map(function (id) { id = String(id); var u = urls.get(id); if (u) { urls.delete(id); setTimeout(function () { URL.revokeObjectURL(u); }, 600000); } return Promise.all([c.delete(at('a', id)), c.delete(at('c', id)), tx('readwrite', function (s) { return s.delete(id); })]).catch(function () {}); })); });
+    }
+    var CMD = {
+      off_list: list, off_cfg: function () { return Promise.resolve([]); }, off_del: function (a) { return del(a.ids || []); },
+      off_stop: function () { gen++; if (ctl) try { ctl.abort(); } catch (e) {} return Promise.resolve(); },
+      off_save: function (a) { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {} return save(a); },
+      off_pin: function (a) { return list().then(function (o) { return Promise.all((a.ids || []).map(function (id) { var v = o[id]; if (!v) return null; v.pin = !!a.on; return put(String(id), v); })); }); },
+    };
+    P.offline = {
+      auto: false, ios: IOS,
+      invoke: function (c, a) { return CMD[c] ? CMD[c](a || {}) : Promise.reject(new Error('нет команды ' + c)); },
+      onProgress: function (f) { subs.push(f); return function () { subs = subs.filter(function (x) { return x !== f; }); }; },
+      art: function (id) { return at('c', id); },
+      /** адрес песни в памяти телефона; '' — файла нет. Держим последние восемь: очередь и плавный переход */
+      url: function (id) {
+        id = String(id); var u = urls.get(id); if (u) { urls.delete(id); urls.set(id, u); return Promise.resolve(u); }
+        return caches.open(BOX).then(function (c) { return c.match(at('a', id)); }).then(function (r) { return r ? r.blob() : null; }).then(function (b) {
+          if (!b || !b.size) return ''; u = URL.createObjectURL(b); urls.set(id, u);
+          while (urls.size > 8) { var k = urls.keys().next().value; URL.revokeObjectURL(urls.get(k)); urls.delete(k); }
+          tx('readwrite', function (s) { var g = s.get(id); g.onsuccess = function () { if (g.result) { g.result.used = Math.floor(Date.now() / 1000); s.put(g.result, id); } }; }).catch(function () {});
+          return u;
+        }).catch(function () { return ''; });
+      },
+    };
+  })();
+
   // ——— касания. Долгое нажатие открывает то же меню, что правая кнопка мыши на компьютере (у трека, альбома…):
   // Safari на iPhone само событие contextmenu не присылает. Системное меню текста при этом не мешает — в полях ввода
   // и выделяемом тексте долгое нажатие работает как обычно.

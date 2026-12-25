@@ -39,7 +39,7 @@
   function net() {
     var off = navigator.onLine === false;
     H.classList.toggle('offline', off);
-    if (off && !bar) { bar = document.createElement('div'); bar.className = 'web-offline'; bar.setAttribute('role', 'status'); bar.textContent = 'Нет интернета — играет то, что уже загружено'; document.body.appendChild(bar); }
+    if (off && !bar) { bar = document.createElement('div'); bar.className = 'web-offline'; bar.setAttribute('role', 'status'); bar.textContent = 'Нет интернета. Играет то, что на устройстве'; document.body.appendChild(bar); }
     if (!off && bar) { bar.classList.add('out'); var b = bar; bar = null; setTimeout(function () { b.remove(); }, 400); try { window.dispatchEvent(new CustomEvent('pulse:msg', { detail: 'Интернет вернулся' })); } catch (e) {} }
   }
   window.addEventListener('online', net); window.addEventListener('offline', net);
@@ -48,7 +48,7 @@
   // ——— обновления
   var waiting = null, told = false, reloading = false;
   function tryApply() {
-    if (!waiting || playing || reloading) return;
+    if (!waiting || playing || reloading || window.__pulseSaving) return;   // и не во время скачивания песен
     reloading = true; waiting.postMessage('skip');
   }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
