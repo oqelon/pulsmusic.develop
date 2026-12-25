@@ -38,8 +38,8 @@ jobs:
           # перебор всех версий съедал часовой лимит обращений к GitHub, а отказ из-за лимита выглядел как «релиза нет»
           d=$(ls -d updates/[0-9]*/ 2>/dev/null | xargs -n1 basename | sort -V | tail -1)
           if [ -f "updates/$d/win.json" ] && grep -q '"engine": *"tauri"' "updates/$d/win.json"; then echo "$d — Tauri, выпускается отдельно"
-          elif E=$(gh release view "v$d" -R "$GITHUB_REPOSITORY" 2>&1 >/dev/null); then :
-          elif echo "$E" | grep -qi "not found"; then VER="$d"
+          elif E=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$d" 2>&1 >/dev/null); then :
+          elif echo "$E" | grep -q "HTTP 404"; then VER="$d"
           else echo "GitHub не ответил: $E"; exit 1; fi
           echo "Новая версия: ${VER:-нет}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"

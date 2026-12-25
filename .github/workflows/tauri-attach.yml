@@ -32,7 +32,9 @@ jobs:
           for w in "updates/$V/win.json"; do
             D=$(dirname "$w"); VER=$(basename "$D")
             node -e 'process.exit(require(process.argv[1]).engine === "tauri" ? 0 : 1)' "$PWD/$w" || { echo "$VER: не Tauri — пропускаю"; continue; }
-            if ! E=$(gh release view "v$VER" -R "$GITHUB_REPOSITORY" 2>&1 >/dev/null); then echo "$VER: $E"; echo "$E" | grep -qi "not found" && continue; exit 1; fi
+            gh api rate_limit -q '.resources.core | "лимит GitHub: \(.remaining) из \(.limit), обновится \(.reset | todate)"' || true
+            # gh release view при исчерпанном лимите отвечает «release not found» — спрашиваем по коду ответа
+            if ! E=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VER" 2>&1 >/dev/null); then echo "$VER: $E"; echo "$E" | grep -q "HTTP 404" && continue; exit 1; fi
             rm -rf /tmp/rel && mkdir -p /tmp/rel
             gh release download "v$VER" -R "$GITHUB_REPOSITORY" -p 'Pulse-*' -D /tmp/rel
             node -e '
