@@ -414,7 +414,7 @@ impl Engine {
         if let Some(v) = self.voice(id) {
             v.playing.store(false, Ordering::Relaxed);
             v.resolving.store(false, Ordering::Relaxed);
-            v.loaded.store(false, Ordering::Relaxed);
+            v.loaded.store(false, Ordering::Release);
             v.ev_loaded.store(false, Ordering::Relaxed);
             v.ev_err.store(false, Ordering::Relaxed);
             if let Ok(mut e) = v.error.lock() { *e = None; }
@@ -1078,7 +1078,8 @@ fn decoder_thread(v: Arc<Voice>, sh: Arc<Shared>, rx: Receiver<Cmd>) {
         let out_rate = sh.out_rate.load(Ordering::Relaxed);
         let ahead = ((out_rate as f64 * AHEAD) as usize * 2).min(v.buf.cap() / 2);
         let buffered = v.buf.len();
-        let busy = cur.is_some() && !v.eof.load(Ordering::Relaxed) && buffered < ahead && !v.error.lock().map(|e| e.is_some()).unwrap_or(false);
+        // 25.12 loaded: пока открывается новый трек, прежний больше не читаем — его «конец» принимался за конец нового, и тот вставал на паузу на нуле
+        let busy = cur.is_some() && v.loaded.load(Ordering::Acquire) && !v.eof.load(Ordering::Relaxed) && buffered < ahead && !v.error.lock().map(|e| e.is_some()).unwrap_or(false);
         // команды: все, что накопились (несколько перемоток подряд — важна последняя)
         let first = if busy { rx.try_recv().map_err(|e| match e { std::sync::mpsc::TryRecvError::Empty => RecvTimeoutError::Timeout, _ => RecvTimeoutError::Disconnected }) } else { rx.recv_timeout(Duration::from_millis(15)) };
         let mut cmds = Vec::new();
@@ -1103,7 +1104,7 @@ fn decoder_thread(v: Arc<Voice>, sh: Arc<Shared>, rx: Receiver<Cmd>) {
                     f64_set(&v.dur, dur);
                     cur = Some(t);
                     if start > 0.05 { seek = Some(start); } else { f64_set(&v.base, 0.0); }
-                    v.loaded.store(true, Ordering::Relaxed);
+                    v.loaded.store(true, Ordering::Release);
                 }
                 Err((k, m)) => { set_err(&v, &k, m); continue; }
             }
@@ -1125,7 +1126,7 @@ fn decoder_thread(v: Arc<Voice>, sh: Arc<Shared>, rx: Receiver<Cmd>) {
         match tr.next_pcm() {
             Next::Pcm(l, r) => tr.emit(&v, &l, &r, out_rate, false),
             Next::Skip => {}
-            Next::Eof => { tr.emit(&v, &[], &[], out_rate, true); v.eof.store(true, Ordering::Relaxed); }
+            Next::Eof => { tr.emit(&v, &[], &[], out_rate, true); if v.loaded.load(Ordering::Acquire) { v.eof.store(true, Ordering::Relaxed); } }
             Next::Err(k, m) => set_err(&v, &k, m),
         }
     }
@@ -1238,7 +1239,7 @@ impl Master {
             // затухло (или играть уже нечем) — сбрасываем буфер здесь же, в потоке вывода
             if cutting && (g <= 0.0 || n == 0) && v.cut_req.swap(false, Ordering::AcqRel) { v.flush(); f32_set(&v.cur_gain, 0.0); continue; }
             if n < frames && playing {
-                if eof { if avail == 0 || n == avail { v.ended.store(true, Relaxed); v.playing.store(false, Relaxed); } }
+                if eof { if v.loaded.load(Acquire) && (avail == 0 || n == avail) { v.ended.store(true, Relaxed); v.playing.store(false, Relaxed); } }
                 else if v.loaded.load(Relaxed) {
                     v.starved.store(true, Relaxed);
                     // считаем только посреди звучания (не ожидание в начале трека или после перемотки)
@@ -1811,6 +1812,28 @@ mod tests {
         assert_eq!(ring.len(), 0, "после сброса старое не должно остаться");
         ring.push(&[5.0, 6.0]);
         assert_eq!(ring.peek(10), vec![5.0, 6.0]);
+    }
+
+    // 25.12 переход к следующему треку: старый звук выброшен, новый ещё открывается. Прежний трек стоит на своём конце — раньше декодер успевал
+    // прочитать этот конец ещё раз, вывод принимал его за конец нового трека и снимал «играет» (песня «шла» молча на нуле)
+    #[test]
+    fn old_track_end_does_not_stop_the_next_one() {
+        crate::localfile::register("eng-tone-e", crate::localfile::Src::File(lab("seek-tone.m4a")));
+        let (tx, rx) = channel::<Cmd>(); let sh = Arc::new(Shared::new()); let v = Arc::new(Voice::new(96, tx.clone(), 48000));
+        sh.voices.lock().unwrap().push(v.clone()); sh.voices_ver.fetch_add(1, Relaxed);
+        let (v2, sh2) = (v.clone(), sh.clone()); std::thread::spawn(move || decoder_thread(v2, sh2, rx));
+        tx.send(Cmd::Open("pulsefile://a/eng-tone-e".into(), 0.0)).unwrap(); let t0 = Instant::now();
+        while !v.loaded.load(Relaxed) && t0.elapsed() < Duration::from_secs(5) { std::thread::sleep(Duration::from_millis(5)); }
+        let d = f64_get(&v.dur); assert!(d > 1.0); tx.send(Cmd::Seek(d - 0.3)).unwrap(); let t0 = Instant::now();
+        while !v.eof.load(Relaxed) && t0.elapsed() < Duration::from_secs(5) { std::thread::sleep(Duration::from_millis(5)); }
+        assert!(v.eof.load(Relaxed));
+        // то, что делает open_inner, — но команда «открыть» задержалась, а «играть» уже есть
+        v.playing.store(false, Relaxed); v.loaded.store(false, Release); v.flush(); v.playing.store(true, Relaxed);
+        let mut m = Master::new(); for _ in 0..30 { m.render(&sh, 512, 48000); std::thread::sleep(Duration::from_millis(5)); }
+        assert!(v.playing.load(Relaxed) && !v.ended.load(Relaxed), "новый трек встал на паузу из-за конца прежнего");
+        tx.send(Cmd::Open("pulsefile://a/eng-tone-e".into(), 0.0)).unwrap(); let t0 = Instant::now();
+        while v.position(48000) < 0.05 && t0.elapsed() < Duration::from_secs(5) { m.render(&sh, 512, 48000); std::thread::sleep(Duration::from_millis(5)); }
+        assert!(v.playing.load(Relaxed) && v.position(48000) >= 0.05, "новый трек пошёл"); tx.send(Cmd::Stop).unwrap();
     }
 
     // вывод в реальном времени, пока декодер работает рядом: звук непрерывный, ни одной нехватки
