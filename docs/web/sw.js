@@ -1,10 +1,11 @@
 // Service Worker веб-версии Пульса (pulsmusic.ru/web). Хранит только сам интерфейс — файлы этой папки.
-// Музыка, ответы Яндекса и сервера Пульса, токен и личные данные сюда не попадают: всё с других адресов
+// Ответы Яндекса и сервера Пульса, токен и личные данные сюда не попадают; скачанные человеком песни лежат отдельно
+// (pulse-off-1), их кладёт и читает сама страница: всё с других адресов
 // идёт мимо (браузер делает запрос сам).
 //  • страница (index.html) — сначала из сети (новая версия видна сразу), без сети — сохранённая;
 //  • файлы интерфейса с ?v=<версия> — из сохранённых: их адрес меняется с каждой версией;
 //  • новая версия ставится в фоне и включается по команде страницы ('skip') — когда не играет музыка (boot.js).
-var V = '07789704f0af';
+var V = '42b20a6e5afb';
 var CACHE = 'pulse-web-' + V;
 var CORE = ['./', 'index.html', 'app.css?v=' + V, 'app.js?v=' + V, 'pulse-bridge.js?v=' + V, 'boot.js?v=' + V, 'manifest.webmanifest',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-64.png'];
@@ -22,6 +23,8 @@ self.addEventListener('fetch', function (e) {
   if (r.method !== 'GET') return;
   var u = new URL(r.url);
   if (u.origin !== self.location.origin || u.pathname.indexOf(new URL('./', self.registration.scope).pathname) !== 0) return;
+  // 25.12 обложки скачанных песен: лежат рядом со звуком (bridge/web-bridge.js, P.offline), при обновлении не стираются
+  if (/\/off\/c\/\d+$/.test(u.pathname)) { e.respondWith(caches.match(r.url, { cacheName: 'pulse-off-1' }).then(function (m) { return m || new Response('', { status: 404 }); })); return; }
   if (r.mode === 'navigate') {
     e.respondWith(
       Promise.race([
