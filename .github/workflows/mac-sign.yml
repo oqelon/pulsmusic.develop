@@ -20,7 +20,9 @@ jobs:
       - name: Проверить подпись и прикрепить к релизу
         run: |
           set -e
-          for f in updates/*/mac.json; do
+          for f in "$(ls updates/*/mac.json | sort -V | tail -1)"; do
+            # 25.12 версии на Tauri подписывает и прикладывает tauri-attach.yml
+            grep -q '"engine": *"tauri"' "$f" && continue
             VER=$(basename "$(dirname "$f")"); Z="updates/$VER/pulse-app-$VER.zip"
             gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || { echo "нет релиза v$VER — пропускаю"; continue; }
             rm -rf /tmp/us /tmp/rel && mkdir -p /tmp/us /tmp/rel && unzip -o -q "$Z" updsign.js -d /tmp/us

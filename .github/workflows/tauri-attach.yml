@@ -8,6 +8,10 @@ on:
     branches: [main]
     paths: ['updates/*/win.json', 'updates/*/mac.json', 'updates/*/android.json']
   workflow_dispatch:
+    inputs:
+      version:
+        description: Версия (пусто — самая новая)
+        required: false
 permissions:
   contents: write
 jobs:
@@ -23,10 +27,12 @@ jobs:
       - name: Проверить и прикрепить
         run: |
           set -e
-          for w in updates/*/win.json; do
+          # 25.12 только самая новая версия (или названная вручную): перебор всех папок съедал часовой лимит обращений к GitHub
+          V="${{ inputs.version }}"; [ -n "$V" ] || V=$(ls -d updates/*/win.json | cut -d/ -f2 | sort -V | tail -1)
+          for w in "updates/$V/win.json"; do
             D=$(dirname "$w"); VER=$(basename "$D")
             node -e 'process.exit(require(process.argv[1]).engine === "tauri" ? 0 : 1)' "$PWD/$w" || { echo "$VER: не Tauri — пропускаю"; continue; }
-            gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || { echo "$VER: нет релиза — пропускаю"; continue; }
+            if ! E=$(gh release view "v$VER" -R "$GITHUB_REPOSITORY" 2>&1 >/dev/null); then echo "$VER: $E"; echo "$E" | grep -qi "not found" && continue; exit 1; fi
             rm -rf /tmp/rel && mkdir -p /tmp/rel
             gh release download "v$VER" -R "$GITHUB_REPOSITORY" -p 'Pulse-*' -D /tmp/rel
             node -e '
