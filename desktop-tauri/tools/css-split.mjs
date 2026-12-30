@@ -34,6 +34,9 @@ export function splitSel(s) {
   // добавить вес можно, убавить нельзя: если у части он «больше не там» (тег против класса), берём :where — его вес ноль
   return args.map((x) => { const w = spec(x), low = w.some((v, k) => v > top[k]), d = top.map((v, k) => (low ? v : v - w[k])); return low && top[0] ? null : head + (low ? ':where(' : ':is(') + x + ')' + ':not(._)'.repeat(d[1]) + ':not(_)'.repeat(d[2]) + rest; }).reduce((l, x) => (l && x ? [...l, x] : null), []) || [s];
 }
+// :has(> :is(.a, .b)) → :has(> .a, > .b): с классами напрямую браузер знает, какие вставки правило вообще могут задеть, а со списком
+// примеряет его при ЛЮБОЙ вставке на страницу. Вес тот же: у обеих записей он по самой тяжёлой части
+const openHas = (s) => s.replace(/:has\(\s*([>+~]?)\s*:is\(((?:\s*\.[\w-]+\s*,?)+)\)\)/g, (m, c, l) => ':has(' + l.split(',').map((x) => c + x.trim()).join(',') + ')');
 export function splitCss(css) {
   let out = '', i = 0, a = 0, n = 0;
   const skipTo = (j) => { let d = 0, q = ''; for (; j < css.length; j++) { const c = css[j]; if (c === '\\') { j++; continue; } if (q) { if (c === q) q = ''; continue; } if (c === '"' || c === "'") q = c; else if (c === '(') { const e = css.startsWith('url(', j - 3) && !/["']/.test(css[j + 1]) ? css.indexOf(')', j) : -1; if (e > 0) j = e; } else if (c === '{') d++; else if (c === '}' && !--d) return j + 1; } return j; };
@@ -48,7 +51,7 @@ export function splitCss(css) {
       const pre = css.slice(a, i), t = pre.trim();
       if (t[0] === '@' && /^@(media|supports|layer|container)/.test(t)) { out += css.slice(a, i + 1); a = ++i; continue; }
       const e = skipTo(i); if (t[0] === '@') { out += css.slice(a, e); a = i = e; continue; }
-      const l = cut(pre, ','), r = l.flatMap((x) => splitSel(x.trim())); if (r.length !== l.length) n++; out += (r.length !== l.length ? r.join(',') : pre) + css.slice(i, e); a = i = e; continue;
+      const src = pre, pre2 = openHas(pre), l = cut(pre2, ','), r = l.flatMap((x) => splitSel(x.trim())); if (r.length !== l.length) n++; out += (r.length !== l.length ? r.join(',') : pre2 === src ? pre : pre2) + css.slice(i, e); a = i = e; continue;
     }
     i++;
   }
