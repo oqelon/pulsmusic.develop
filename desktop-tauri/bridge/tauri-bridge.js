@@ -684,9 +684,10 @@
     var bars = function () {
       var bg = getComputedStyle(document.querySelector('.app.stu-m .main') || document.body || h).backgroundColor || '';   // в Studio фон свой
       var m = /(\d+)\D+(\d+)\D+(\d+)/.exec(bg); var d = m ? (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) < 140 : true;
+      if (h.dataset.sb) d = h.dataset.sb === 'd';   // под часами снимок или открытый плеер — интерфейс знает точнее
       if (d !== dark) { dark = d; mob('bars', { dark: d }).catch(function () {}); }
     };
-    try { new MutationObserver(function () { setTimeout(bars, 60); }).observe(h, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] }); } catch (e) {}
+    try { new MutationObserver(function () { setTimeout(bars, 60); }).observe(h, { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-sb'] }); } catch (e) {}
     window.addEventListener('pulse:bars', function () { setTimeout(bars, 80); });
     setTimeout(bars, 300); setTimeout(bars, 1500);
     // плеер в шторке: интерфейс сообщает о треке через navigator.mediaSession (как в браузере) — пересылаем в службу
