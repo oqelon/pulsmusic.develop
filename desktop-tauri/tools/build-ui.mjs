@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { splitCss } from './css-split.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.resolve(process.argv[2] || '../pulse-desktop');
@@ -23,6 +24,8 @@ await build({
   define: { 'process.env.NODE_ENV': '"production"', __PULSE_VER__: JSON.stringify(readFileSync(path.join(here, '..', 'RELEASE'), 'utf8').trim()) }, logLevel: 'warning', absWorkingDir: src,
   nodePaths: process.env.ESBUILD_DIR ? [path.join(process.env.ESBUILD_DIR, 'node_modules')] : [],
 });
+// 30.12 списки :is(…) в конце селекторов — по отдельности: вид тот же, стили считаются в разы быстрее (css-split.mjs)
+if (!process.env.PULSE_NOSPLIT) { const f = path.join(out, 'dist/app.css'); writeFileSync(f, splitCss(readFileSync(f, 'utf8')).css); }
 copyFileSync(path.join(src, 'src/index.html'), path.join(out, 'dist/index.html'));
 // 14.12 голос DJ Пульса: реплики WAV (как записаны, без обработки) — рядом с app.js (dist/dj/), интерфейс берёт их запросом по мере надобности
 if (existsSync(path.join(src, 'src/assets/dj'))) cpSync(path.join(src, 'src/assets/dj'), path.join(out, 'dist/dj'), { recursive: true });
