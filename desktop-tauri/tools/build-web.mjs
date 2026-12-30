@@ -33,6 +33,7 @@ for (const [k, v] of Object.entries(files)) writeFileSync(path.join(out, k), v);
 writeFileSync(path.join(out, 'ach3d.js'), readFileSync(path.join(tmp, 'dist/ach3d.js')));
 if (existsSync(path.join(tmp, 'dist/fonts-OFL.txt'))) cpSync(path.join(tmp, 'dist/fonts-OFL.txt'), path.join(out, 'fonts-OFL.txt'));   // 20.12 лицензия шрифта Medeo
 if (existsSync(path.join(tmp, 'dist/dj'))) cpSync(path.join(tmp, 'dist/dj'), path.join(out, 'dj'), { recursive: true });   // 14.12 голос DJ Пульса
+if (existsSync(path.join(tmp, 'dist/ach'))) cpSync(path.join(tmp, 'dist/ach'), path.join(out, 'ach'), { recursive: true });   // 30.12 значки достижений
 writeFileSync(path.join(out, 'index.html'), readFileSync(path.join(root, 'web/index.html'), 'utf8').split('__H__').join(H));
 writeFileSync(path.join(out, 'sw.js'), readFileSync(path.join(root, 'web/sw.js'), 'utf8').split('__H__').join(H));
 cpSync(path.join(root, 'web/manifest.webmanifest'), path.join(out, 'manifest.webmanifest'));

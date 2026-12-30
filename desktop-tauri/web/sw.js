@@ -38,7 +38,7 @@ self.addEventListener('fetch', function (e) {
     if (m) return m;
     return fetch(r).then(function (res) {
       // ach3d.js и прочее этой версии, что понадобилось позже, — тоже сохраняем (только успешные ответы своего сайта)
-      if (res && res.ok && res.type === 'basic' && /[?&]v=/.test(u.search + '') ) { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put(r, cp); }); }
+      if (res && res.ok && res.type === 'basic' && (/[?&]v=/.test(u.search + '') || /\/ach\/[\w-]+\.webp$/.test(u.pathname))) { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put(r, cp); }); }
       return res;
     });
   }));
