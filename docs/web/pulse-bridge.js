@@ -1,4 +1,4 @@
-window.__PULSE_WEB_VER__ = "0.90.7";
+window.__PULSE_WEB_VER__ = "0.90.11";
 // Маленькая замена того, что yandex.js брал из Node.js, — чтобы тот же самый файл работал в окне Tauri без изменений:
 //  • crypto: createHash('md5') (подпись ссылки на MP3) и createHmac('sha256', ключ) (подпись get-file-info и текста);
 //    обе — синхронные, как в Node, на чистом JavaScript (в браузерном WebCrypto нет MD5 и нет синхронных вызовов);
@@ -176,7 +176,7 @@ const tracks = (l) => (l || []).map(track).filter(Boolean);
 const artist = (a) => (a ? { id: String(a.id), name: a.name, photo: cover((a.cover && a.cover.uri) || a.ogImage), genres: a.genres || [] } : null);
 // плейлист Яндекса (подборки редакции, «Плейлист дня», «Дежавю»…) → простой вид
 const playlist = (p) => (p && (p.kind != null) ? {
-  uid: String((p.owner && p.owner.uid) || p.uid || ''), kind: String(p.kind), title: p.title || 'Плейлист', made: String(p.created || '').slice(0, 10), upd: String(p.modified || '').slice(0, 10),
+  uid: String((p.owner && p.owner.uid) || p.uid || ''), kind: String(p.kind), title: p.title || 'Плейлист', made: String(p.created || '').slice(0, 10), by: String((p.owner && (p.owner.name || p.owner.login)) || ''), ya: !!(p.owner && (p.owner.verified || /^(yamusic|yandex)/i.test(p.owner.login || ''))), upd: String(p.modified || '').slice(0, 10),
   desc: String(p.description || '').replace(/\s+/g, ' ').slice(0, 220), count: p.trackCount || 0,
   cover: cover((p.cover && (p.cover.uri || (p.cover.itemsUri && p.cover.itemsUri[0]))) || p.ogImage),
   coverBig: cover((p.cover && (p.cover.uri || (p.cover.itemsUri && p.cover.itemsUri[0]))) || p.ogImage, '1000x1000'),
