@@ -17,7 +17,13 @@ const { build, transform } = require('esbuild');
 const out = path.join(os.tmpdir(), 'pulse-tauri-ui-' + process.pid);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(path.join(out, 'dist'), { recursive: true });
+// 31.12 веб: Пульс Studio там нет (решение владельца), поэтому её страницы со всем содержимым — проигрыватели, полка, журналы, запись — в сборку не идут
+const noStudio = { name: 'no-studio', setup(b) {
+  b.onResolve({ filter: /pages\/Studio(Phone)?$/ }, (a) => ({ path: a.path, namespace: 'no-studio' }));
+  b.onLoad({ filter: /.*/, namespace: 'no-studio' }, () => ({ contents: 'const N = () => null; export { N as Studio, N as StudioTop, N as StudioDock, N as StudioPhone };', loader: 'js' }));
+} };
 await build({
+  plugins: process.env.PULSE_WEB ? [noStudio] : [],
   entryPoints: [path.join(src, 'src/main.jsx')], bundle: true, minify: !process.env.PULSE_NOMIN, ...(process.env.PULSE_NOMIN ? { minifyWhitespace: true, minifySyntax: true } : {}), outfile: path.join(out, 'dist/app.js'), format: 'iife', target: ['chrome120', 'safari15'],   // safari15: Mac (WebKit) — esbuild добавит -webkit- (user-select, backdrop-filter…)
   jsx: 'automatic', loader: { '.js': 'jsx', '.png': 'dataurl', '.jpg': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
   // номер выпуска — из desktop-tauri/RELEASE (его же ставит сборка выпуска): шапка, профиль, экран входа
