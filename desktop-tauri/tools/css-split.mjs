@@ -37,6 +37,14 @@ export function splitSel(s) {
 // :has(> :is(.a, .b)) → :has(> .a, > .b): с классами напрямую браузер знает, какие вставки правило вообще могут задеть, а со списком
 // примеряет его при ЛЮБОЙ вставке на страницу. Вес тот же: у обеих записей он по самой тяжёлой части
 const openHas = (s) => s.replace(/:has\(\s*([>+~]?)\s*:is\(((?:\s*\.[\w-]+\s*,?)+)\)\)/g, (m, c, l) => ':has(' + l.split(',').map((x) => c + x.trim()).join(',') + ')');
+// 31.12 color-mix() не знают macOS 11–12 и iPhone до iOS 16.2: без запасного значения там пропадал фон кнопок и плашек.
+// Перед каждым таким значением — первый его цвет без смешивания; свои переменные (--x) — через @supports, иначе запасное не сработает
+const plain = (v) => { let i; while ((i = v.indexOf('color-mix(')) >= 0) { const e = close(v, i + 9), p = cut(v.slice(i + 10, e), ','); v = v.slice(0, i) + (/\s0%$/.test(p[1]) ? (p[2] || 'transparent').trim() : p[1].trim()).replace(/\s+(?:[\d.]+%|var\(--[\w-]+\))$/, '') + v.slice(e + 1); } return v; };
+function oldMix(sel, body) {
+  if (!body.includes('color-mix(')) return sel + body; const own = [];
+  const l = cut(body.slice(1, -1), ';').filter((x) => x.trim()).map((d) => { if (!d.includes('color-mix(')) return d; if (d.trim().startsWith('--')) { own.push(d); return plain(d); } return plain(d) + ';' + d; });
+  return sel + '{' + l.join(';') + '}' + (own.length ? '@supports (color:color-mix(in srgb,red,red)){' + sel.trim() + '{' + own.join(';') + '}}' : '');
+}
 export function splitCss(css) {
   let out = '', i = 0, a = 0, n = 0;
   const skipTo = (j) => { let d = 0, q = ''; for (; j < css.length; j++) { const c = css[j]; if (c === '\\') { j++; continue; } if (q) { if (c === q) q = ''; continue; } if (c === '"' || c === "'") q = c; else if (c === '(') { const e = css.startsWith('url(', j - 3) && !/["']/.test(css[j + 1]) ? css.indexOf(')', j) : -1; if (e > 0) j = e; } else if (c === '{') d++; else if (c === '}' && !--d) return j + 1; } return j; };
@@ -51,7 +59,7 @@ export function splitCss(css) {
       const pre = css.slice(a, i), t = pre.trim();
       if (t[0] === '@' && /^@(media|supports|layer|container)/.test(t)) { out += css.slice(a, i + 1); a = ++i; continue; }
       const e = skipTo(i); if (t[0] === '@') { out += css.slice(a, e); a = i = e; continue; }
-      const src = pre, pre2 = openHas(pre), l = cut(pre2, ','), r = l.flatMap((x) => splitSel(x.trim())); if (r.length !== l.length) n++; out += (r.length !== l.length ? r.join(',') : pre2 === src ? pre : pre2) + css.slice(i, e); a = i = e; continue;
+      const src = pre, pre2 = openHas(pre), l = cut(pre2, ','), r = l.flatMap((x) => splitSel(x.trim())); if (r.length !== l.length) n++; out += oldMix(r.length !== l.length ? r.join(',') : pre2 === src ? pre : pre2, css.slice(i, e)); a = i = e; continue;
     }
     i++;
   }
