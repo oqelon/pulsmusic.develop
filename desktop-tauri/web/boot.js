@@ -18,7 +18,7 @@
   } catch (e) {}
   // цвет панели браузера — по теме, и когда тему меняют на ходу
   try { new MutationObserver(function () { var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', H.classList.contains('mkl') ? '#ffffff' : '#0a0a0a'); }).observe(H, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
-  var slow = setTimeout(function () { msg(navigator.onLine === false ? 'Нет интернета — Пульс откроется, как только он появится' : 'Медленный интернет — ещё немного…'); }, 6000);
+  var slow = setTimeout(function () { msg(navigator.onLine === false ? 'Нет интернета — Пульс откроется, как только он появится' : 'Медленный интернет — ещё немного'); }, 6000);
   var root = document.getElementById('root');
   if (root && window.MutationObserver) new MutationObserver(function (l, o) { if (root.firstChild) { clearTimeout(slow); o.disconnect(); setTimeout(function () { var b = document.getElementById('boot'); if (b) b.remove(); }, 700); } }).observe(root, { childList: true });
   window.addEventListener('error', function (e) { if (root && !root.firstChild && e && /app\.js|pulse-bridge/.test(String(e.filename || ''))) msg('Не получилось запустить Пульс. Обновите страницу'); });
