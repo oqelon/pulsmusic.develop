@@ -5,9 +5,10 @@
 //  • страница (index.html) — сначала из сети (новая версия видна сразу), без сети — сохранённая;
 //  • файлы интерфейса с ?v=<версия> — из сохранённых: их адрес меняется с каждой версией;
 //  • новая версия ставится в фоне и включается по команде страницы ('skip') — когда не играет музыка (boot.js).
-var V = 'c1fdf595ebc9';
+var V = '481b96381a06';
 var CACHE = 'pulse-web-' + V;
 var CORE = ['./', 'index.html', 'app.css?v=' + V, 'app.js?v=' + V, 'pulse-bridge.js?v=' + V, 'boot.js?v=' + V, 'manifest.webmanifest',
+  'launch/launch.js', 'launch/mark.bin', 'launch/short.mp3', 'launch/drop2.mp3',   // заставка: без них она секунду ждала сеть на чёрном экране
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-64.png'];
 
 self.addEventListener('install', function (e) {
@@ -29,7 +30,7 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(
       Promise.race([
         fetch(r).then(function (res) { if (res && res.ok) { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put('index.html', cp); }); } return res; }),
-        new Promise(function (_, no) { setTimeout(no, 4000); }),
+        new Promise(function (_, no) { setTimeout(no, 900); }),
       ]).catch(function () { return caches.match('index.html', { cacheName: CACHE }).then(function (m) { return m || fetch(r); }); })
     );
     return;
@@ -38,7 +39,7 @@ self.addEventListener('fetch', function (e) {
     if (m) return m;
     return fetch(r).then(function (res) {
       // ach3d.js и прочее этой версии, что понадобилось позже, — тоже сохраняем (только успешные ответы своего сайта)
-      if (res && res.ok && res.type === 'basic' && (/[?&]v=/.test(u.search + '') || /\/ach\/[\w-]+\.webp$/.test(u.pathname))) { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put(r, cp); }); }
+      if (res && res.status === 200 && res.type === 'basic' && (/\/launch\/[\w\/-]+\.(js|bin|css|mp3|webp)$/.test(u.pathname) || /[?&]v=/.test(u.search + '') || /\/ach\/[\w-]+\.webp$/.test(u.pathname))) { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put(r, cp); }); }
       return res;
     });
   }));
