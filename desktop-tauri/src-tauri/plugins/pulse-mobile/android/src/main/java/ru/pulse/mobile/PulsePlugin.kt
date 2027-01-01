@@ -432,12 +432,12 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         try {
             val am = activity.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
             val nm = activity.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-            val music = am.isMusicActive || PlaybackService.sounding
+            val music = !QuietStart.silent() || PlaybackService.sounding
             val ring = am.ringerMode == android.media.AudioManager.RINGER_MODE_NORMAL
             val call = am.mode != android.media.AudioManager.MODE_NORMAL
             val dnd = nm.currentInterruptionFilter.let { it != android.app.NotificationManager.INTERRUPTION_FILTER_ALL && it != android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
             o.put("ok", !music && ring && !call && !dnd); o.put("music", music); o.put("ring", ring); o.put("call", call); o.put("dnd", dnd)
-            android.util.Log.i("PulsePlugin", "звук заставки: $o")
+            android.util.Log.i("PulsePlugin", "звук заставки: $o; " + QuietStart.say())
         } catch (e: Throwable) { o.put("ok", false); o.put("err", e.message ?: "?") }
         invoke.resolve(o)
     }

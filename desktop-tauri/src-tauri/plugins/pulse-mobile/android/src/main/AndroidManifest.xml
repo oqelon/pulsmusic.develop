@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application android:requestLegacyExternalStorage="true">
+        <!-- 01.01.2027 первая строчка запуска: тихо ли сейчас (звук заставки) -->
+        <provider android:name="ru.pulse.mobile.QuietStart" android:authorities="${applicationId}.quietstart" android:exported="false" android:initOrder="1000" />
         <!-- служба воспроизведения — она же браузер медиатеки: к ней подключаются плееры оболочек (vivo Origin Player:
              карточка в центре управления, на экране блокировки, «Остров»), машины и часы. Открыта наружу, как у всех
              музыкальных программ: управлять можно только тем, что и так видно в шторке -->
