@@ -24,6 +24,11 @@ start(); t = time.time()
 for i in range(34): shot(f"{i:02d}-{time.time() - t:.1f}s")
 ok("в тишине звук разрешён", until(lambda: lines('"ok":true'), 30), lines("звук заставки"))
 ok("заставка без ошибок", "заставка:" not in adb("logcat", "-d"), [l[-200:] for l in adb("logcat", "-d").splitlines() if "заставка: " in l][:3])
+snd = lambda: [l[-160:] for l in adb("logcat", "-d").splitlines() if "звук заставки пошёл" in l]
+ok("звук и правда идёт", until(snd, 12), snd())
+# Пульс давно открыт (процесс жив), тихо — звук разрешён и при новом запуске интерфейса: раньше через 25 с он пропадал навсегда
+start("--ei", "pulse_test_reload", "45"); ok("интерфейс перезапустился в тишине", until(lambda: lines("перезапуск интерфейса"), 70)); time.sleep(14); a = lines("звук заставки")
+ok("процесс старый, тихо — звук разрешён", len(a) > 1 and '"ok":true' in a[-1], a)
 # играет музыка Пульса, интерфейс перезапускается (как после обновления)
 w = wave.open("/tmp/pulse-test.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050); w.writeframes(struct.pack("<200h", *[int(3000 * ((i % 100) / 50 - 1)) for i in range(200)]) * (22050 * 300 // 200))
 D = f"/sdcard/Android/data/{PKG}/files"; adb("shell", "mkdir", "-p", D); adb("push", "/tmp/pulse-test.wav", D + "/pulse-test.wav")
