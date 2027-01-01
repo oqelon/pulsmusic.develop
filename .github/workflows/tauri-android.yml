@@ -79,6 +79,7 @@ jobs:
           sed -i 's|android:configChanges="[^"]*"|android:configChanges="orientation\|keyboardHidden\|keyboard\|screenSize\|smallestScreenSize\|screenLayout\|uiMode\|density\|fontScale\|locale\|layoutDirection\|navigation"|' $M
           grep -q 'windowSoftInputMode' $M || sed -i 's|android:name=".MainActivity"|android:name=".MainActivity" android:windowSoftInputMode="adjustResize"|' $M
           python3 tools/android-icons.py src-tauri/gen/android/app/src/main
+          python3 tools/android-splash.py $R
           # libc++_shared.so для Oboe (звук) Tauri кладёт в APK сам; чтобы Gradle убрал из библиотек отладочные данные
           # (−8 МБ), ему нужен NDK той же версии — указываем установленный
           G=src-tauri/gen/android/app/build.gradle.kts
@@ -135,6 +136,7 @@ jobs:
           script: |
             timeout 600 python3 desktop-tauri/tools/android-studio.py /tmp/pulse-x86_64-ci.apk shots || true
             python3 desktop-tauri/tools/android-icon.py /tmp/pulse-x86_64-ci.apk shots || true
+            timeout 400 python3 desktop-tauri/tools/android-launch.py /tmp/pulse-x86_64-ci.apk shots || true
             [ -n "$PULSE_REL" ] || timeout 1500 python3 desktop-tauri/tools/android-ota.py /tmp/pulse-x86_64-ci.apk shots ${{ steps.v.outputs.ver }} /tmp/ota-test.pem || true
             python3 desktop-tauri/tools/android-calls.py /tmp/pulse-x86_64-ci.apk shots
             python3 desktop-tauri/tools/android-smoke.py /tmp/pulse-x86_64-ci.apk shots

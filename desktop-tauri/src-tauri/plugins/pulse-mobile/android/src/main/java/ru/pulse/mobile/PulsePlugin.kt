@@ -158,6 +158,8 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
                 for (k in 0 until 40) webView.postDelayed({ webView.evaluateJavascript(js) { r -> android.util.Log.i("PulsePlugin", "проверка обновления: $r") } }, 6000L + k * 1500L)
             }
         }
+        // 01.01.2027 проверка заставки (tools/android-launch.py): --ei pulse_test_reload N — через N секунд интерфейс перезапускается, как после обновления
+        activity.intent?.getIntExtra("pulse_test_reload", 0)?.takeIf { it in 5..120 }?.let { s -> webView.postDelayed({ android.util.Log.i("PulsePlugin", "проверка: перезапуск интерфейса"); webView.reload() }, s * 1000L) }
         // 14.12 проверка уведомлений в сборке (tools/android-smoke.py): --ez pulse_test_notify true — Пульс сворачивается и
         // показывает сообщение (текст — контрольное сообщение, расшифрованное на этом телефоне), заявку и обновление
         if (activity.intent?.getBooleanExtra("pulse_test_notify", false) == true) {
@@ -192,6 +194,7 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         web = webView
         PulseNative.load()
         webView.settings.textZoom = 100
+        webView.settings.mediaPlaybackRequiresUserGesture = false   // звук заставки идёт до первого касания
         // музыка в фоне: очередь треков ведёт интерфейс (JS) — пусть его процесс не считается «фоновым и неважным»,
         // когда экран выключен или открыто другое приложение (иначе Android может приостановить или выгрузить его)
         // 22.12 ползунок прокрутки: страница занимает всё окно, поэтому Android рисует его сам — серый и толстый.
@@ -279,6 +282,8 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             // 13.12 подложка окна и WebView — цвета темы. По умолчанию она белая: в кадр, где видеокарта ещё не успела
             // дорисовать новый слой (смена фона в большом плеере, открытие экранов), просвечивало белое — «моргание»
             val bg = if (dark) Color.rgb(10, 10, 10) else Color.WHITE
+            // 01.01.2027 системная картинка запуска (Android 12+): ровный фон темы без значка — дальше сразу наша заставка. Система запоминает выбор до следующего запуска
+            if (Build.VERSION.SDK_INT >= 31) try { activity.splashScreen.setSplashScreenTheme(if (dark) R.style.PulseSplashDark else R.style.PulseSplashLight) } catch (_: Throwable) {}
             try { web?.setBackgroundColor(bg); activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg)) } catch (_: Throwable) {}
         }
     }
@@ -417,6 +422,24 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
             activity.runOnUiThread { Outs.watch(c) { s -> instance?.js("window.__pulseOuts&&window.__pulseOuts($s)") } }
             val o = JSObject(); o.put("s", Outs.json(c).toString()); invoke.resolve(o)
         } catch (e: Throwable) { invoke.reject(e.message ?: "нет списка устройств") }
+    }
+
+    /** 01.01.2027 звук заставки: ok — только если телефон сейчас молчит. Играет музыка (наша или чужая), идёт звонок, включён
+     *  беззвучный режим, вибрация или «не беспокоить» — нет. Не смогли узнать — тоже нет: лучше тишина, чем звук поверх музыки */
+    @Command
+    fun quiet(invoke: Invoke) {
+        val o = JSObject()
+        try {
+            val am = activity.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            val nm = activity.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val music = am.isMusicActive || PlaybackService.sounding
+            val ring = am.ringerMode == android.media.AudioManager.RINGER_MODE_NORMAL
+            val call = am.mode != android.media.AudioManager.MODE_NORMAL
+            val dnd = nm.currentInterruptionFilter.let { it != android.app.NotificationManager.INTERRUPTION_FILTER_ALL && it != android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
+            o.put("ok", !music && ring && !call && !dnd); o.put("music", music); o.put("ring", ring); o.put("call", call); o.put("dnd", dnd)
+            android.util.Log.i("PulsePlugin", "звук заставки: $o")
+        } catch (e: Throwable) { o.put("ok", false); o.put("err", e.message ?: "?") }
+        invoke.resolve(o)
     }
 
     /** настройки Bluetooth телефона */

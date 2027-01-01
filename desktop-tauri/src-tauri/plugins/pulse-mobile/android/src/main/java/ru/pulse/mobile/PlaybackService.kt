@@ -52,6 +52,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         @Volatile private var last: MediaArgs? = null
         @Volatile private var running = false
         @Volatile private var inst: PlaybackService? = null
+        /** играет ли сейчас музыка Пульса (звук заставки спрашивает, можно ли ему) */
+        val sounding: Boolean get() = last?.playing == true
         // vivo OriginOS: «Origin Player» подключается только к службам с этим действием (иначе управляет программой
         // через общий контроллер с одними базовыми кнопками)
         const val VIVO = "com.vivo.musicwidgetmix.support.service"

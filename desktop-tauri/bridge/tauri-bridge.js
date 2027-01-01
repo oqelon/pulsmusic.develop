@@ -644,6 +644,8 @@
     P.outs = function () { return invoke('plugin:pulse-mobile|outs').then(function (r) { var v = null; try { v = JSON.parse(r.s); } catch (x) {} outSay(v); return v; }, function () { return null; }); };
     P.onOuts = function (f) { outSubs.push(f); if (outNow) f(outNow); return function () { outSubs = outSubs.filter(function (x) { return x !== f; }); }; };
     P.btSettings = function () { return invoke('plugin:pulse-mobile|btset'); };
+    // 01.01.2027 можно ли сейчас подать звук: { ok } — ничего не играет, не звонок, телефон не в беззвучном. Прежний APK не знает — null, и звука нет
+    P.quiet = function () { return invoke('plugin:pulse-mobile|quiet').then(function (r) { return r || null; }, function () { return null; }); };
   }
   // 23.12 значок программы: какой выбран ('' — эта сборка менять не умеет) и выбор. Android — плагин, компьютеры — Rust
   P.appIcon = function () {

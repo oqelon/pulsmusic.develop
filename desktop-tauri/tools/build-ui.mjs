@@ -45,6 +45,7 @@ if (existsSync(path.join(src, 'src/assets/shelf'))) cpSync(path.join(src, 'src/a
 if (existsSync(path.join(src, 'src/assets/stickers'))) cpSync(path.join(src, 'src/assets/stickers'), path.join(out, 'dist/stickers'), { recursive: true });   // 24.12 стикеры для альбомов
 if (existsSync(path.join(src, 'src/assets/appicon'))) cpSync(path.join(src, 'src/assets/appicon'), path.join(out, 'dist/appicon'), { recursive: true });   // 23.12 плитки выбора значка
 if (existsSync(path.join(src, 'src/assets/ach'))) cpSync(path.join(src, 'src/assets/ach'), path.join(out, 'dist/ach'), { recursive: true });   // 30.12 объёмные значки достижений
+if (existsSync(path.join(src, 'src/assets/launch'))) cpSync(path.join(src, 'src/assets/launch'), path.join(out, 'dist/launch'), { recursive: true });   // 01.01.2027 заставка телефона: рисовальщик, данные знака, звук
 // 20.12 шрифт Medeo Sans встроен в app.css; лицензия SIL OFL 1.1 едет рядом с ним
 if (existsSync(path.join(src, 'src/assets/medeo-OFL.txt'))) copyFileSync(path.join(src, 'src/assets/medeo-OFL.txt'), path.join(out, 'dist/fonts-OFL.txt'));
 const V = path.join(src, 'src/vendor/three-r128/');

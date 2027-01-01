@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="PulseSplashDark" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/pulse_splash_dark</item>
+    </style>
+    <style name="PulseSplashLight" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/pulse_splash_light</item>
+    </style>
+    <color name="pulse_splash_dark">#0A0A0A</color>
+    <color name="pulse_splash_light">#FFFFFF</color>
+</resources>
