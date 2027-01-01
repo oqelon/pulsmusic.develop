@@ -636,6 +636,15 @@
   P.deviceName = function () {
     return (ANDROID ? invoke('plugin:pulse-mobile|state').then(function (s) { return (s && s.devName) || ''; }) : invoke('device_name')).then(function (n) { return String(n || ''); }, function () { return ''; });
   };
+  // 01.01 где играет (Android): выходы звука, подписка на изменения, настройки Bluetooth. Прежний APK этих команд не знает — тогда null
+  if (ANDROID) {
+    var outSubs = [], outNow = null;
+    var outSay = function (v) { if (!v || !v.list) return; outNow = v; outSubs.forEach(function (f) { try { f(v); } catch (x) {} }); };
+    window.__pulseOuts = outSay;
+    P.outs = function () { return invoke('plugin:pulse-mobile|outs').then(function (r) { var v = null; try { v = JSON.parse(r.s); } catch (x) {} outSay(v); return v; }, function () { return null; }); };
+    P.onOuts = function (f) { outSubs.push(f); if (outNow) f(outNow); return function () { outSubs = outSubs.filter(function (x) { return x !== f; }); }; };
+    P.btSettings = function () { return invoke('plugin:pulse-mobile|btset'); };
+  }
   // 23.12 значок программы: какой выбран ('' — эта сборка менять не умеет) и выбор. Android — плагин, компьютеры — Rust
   P.appIcon = function () {
     return (ANDROID ? invoke('plugin:pulse-mobile|appicon', { id: '' }).then(function (r) { return r && r.ok ? r.id : ''; }) : invoke('appicon_get')).then(function (x) { return String(x || ''); }, function () { return ''; });

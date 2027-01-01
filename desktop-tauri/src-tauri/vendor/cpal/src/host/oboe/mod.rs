@@ -275,7 +275,8 @@ impl DeviceTrait for Device {
     fn name(&self) -> Result<String, DeviceNameError> {
         match &self.0 {
             None => Ok("default".to_owned()),
-            Some(info) => Ok(info.product_name.clone()),
+            // Пульс, 01.01: у динамика, разговорного динамика и провода Android даёт одно имя (модель телефона) — различаем по номеру выхода
+            Some(info) => Ok(format!("#{}", info.id)),
         }
     }
 

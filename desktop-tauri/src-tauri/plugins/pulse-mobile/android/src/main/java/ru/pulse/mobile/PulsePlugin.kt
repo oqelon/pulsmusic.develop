@@ -406,6 +406,23 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(o)
     }
 
+    /** 01.01 куда идёт звук: список выходов и какой играет; об изменениях окно узнаёт само (window.__pulseOuts) */
+    @Command
+    fun outs(invoke: Invoke) {
+        val c = activity.applicationContext
+        try {
+            activity.runOnUiThread { Outs.watch(c) { s -> instance?.js("window.__pulseOuts&&window.__pulseOuts($s)") } }
+            val o = JSObject(); o.put("s", Outs.json(c).toString()); invoke.resolve(o)
+        } catch (e: Throwable) { invoke.reject(e.message ?: "нет списка устройств") }
+    }
+
+    /** настройки Bluetooth телефона */
+    @Command
+    fun btset(invoke: Invoke) {
+        try { activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); invoke.resolve() }
+        catch (e: Throwable) { invoke.reject(e.message ?: "настройки не открылись") }
+    }
+
     @Command
     fun bars(invoke: Invoke) {
         val a = invoke.parseArgs(BarsArgs::class.java)

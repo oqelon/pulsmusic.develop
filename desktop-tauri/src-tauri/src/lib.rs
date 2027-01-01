@@ -615,7 +615,7 @@ fn crash_hook(file: PathBuf) {
         prev(info);
     }));
 }
-#[tauri::command]
+#[tauri::command(async)]
 fn last_crash(app: tauri::AppHandle) -> Option<String> {
     let f = data_dir(&app).join("last-crash.txt");
     let t = std::fs::read_to_string(&f).ok()?;
@@ -658,8 +658,11 @@ fn social_get(app: tauri::AppHandle) -> serde_json::Value {
     v["url"] = serde_json::json!(SOCIAL_URL);
     v
 }
-#[tauri::command]
+// 31.12 не в главном потоке: Связка ключей и DPAPI отвечают не сразу. Записи идут по одной — иначе две подряд затёрли бы друг друга
+static SOCIAL_W: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[tauri::command(async)]
 fn social_set(app: tauri::AppHandle, patch: serde_json::Value) -> Result<bool, String> {
+    let _w = SOCIAL_W.lock().unwrap_or_else(|e| e.into_inner());
     let mut cur = migrate::social_try_read(&app)?;   // не прочиталось — не пишем: иначе затёрли бы ключ друзей
     if !cur.is_object() { cur = serde_json::json!({}); }
     for k in ["session", "key", "devId", "me", "old"] {
@@ -954,7 +957,8 @@ fn eng() -> Result<&'static engine::Engine, String> { engine::get().ok_or_else(|
 #[tauri::command] fn appicon_get() -> String { String::new() }
 #[cfg(mobile)]
 #[tauri::command] fn appicon_set(id: String) -> Result<serde_json::Value, String> { let _ = id; Err("на телефоне значок меняет плагин".into()) }
-#[tauri::command] fn device_name() -> String {
+// 31.12 (async) — не в главном потоке: там же окно, и на Mac оно замирало, пока отвечает scutil
+#[tauri::command(async)] fn device_name() -> String {
     #[cfg(target_os = "macos")] {
         if let Ok(o) = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output() {
             let n = String::from_utf8_lossy(&o.stdout).trim().to_string(); if !n.is_empty() { return n; }
@@ -1102,7 +1106,7 @@ async fn cdw_pick_out(app: tauri::AppHandle, cur: Option<String>) -> Option<Stri
 #[tauri::command] async fn cdw_write(request: tauri::ipc::Request<'_>) -> Result<serde_json::Value, String> { Ok(cd::wav_write(&hdr(&request, "x-id"), raw_body(&request))) }
 #[tauri::command(async)] fn cdw_finish(id: String, n: u64) -> serde_json::Value { cd::wav_finish(&id, n) }
 #[tauri::command] fn cdw_abort(id: String) -> bool { cd::wav_abort(&id) }
-#[tauri::command]
+#[tauri::command(async)]
 fn cdw_reveal(p: String) -> bool {
     let pb = PathBuf::from(&p);
     if !pb.is_absolute() { return false; }
@@ -1134,8 +1138,8 @@ async fn dev_devtools(app: tauri::AppHandle, window: tauri::WebviewWindow) -> se
     serde_json::json!({ "ok": true, "reopen": true })
 }
 #[tauri::command] async fn perf_info(app: tauri::AppHandle) -> serde_json::Value { let d = data_dir(&app); tauri::async_runtime::spawn_blocking(move || extras::perf(&d)).await.unwrap_or(serde_json::Value::Null) }
-#[tauri::command] fn perf_slow(app: tauri::AppHandle, v: bool) -> bool { extras::perf_slow(&data_dir(&app), v); true }
-#[tauri::command] fn perf_unsafe(app: tauri::AppHandle) -> bool { extras::perf_unsafe(&data_dir(&app)); true }
+#[tauri::command(async)] fn perf_slow(app: tauri::AppHandle, v: bool) -> bool { extras::perf_slow(&data_dir(&app), v); true }
+#[tauri::command(async)] fn perf_unsafe(app: tauri::AppHandle) -> bool { extras::perf_unsafe(&data_dir(&app)); true }
 #[tauri::command] fn perf_relaunch(app: tauri::AppHandle) { app.restart(); }
 #[tauri::command] async fn audio_cors(url: String) -> bool { extras::audio_cors(&url).await }
 #[tauri::command]
