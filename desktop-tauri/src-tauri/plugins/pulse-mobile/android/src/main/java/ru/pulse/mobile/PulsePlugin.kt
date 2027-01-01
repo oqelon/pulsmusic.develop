@@ -245,8 +245,11 @@ class PulsePlugin(private val activity: Activity) : Plugin(activity) {
     /** открыли Пульс нажатием на уведомление — передаём интерфейсу, куда перейти (он может ещё загружаться) */
     override fun onNewIntent(intent: Intent) { opened(intent) }
     private fun opened(intent: Intent) {
-        val what = intent.getStringExtra(Notifier.EXTRA_OPEN) ?: return
+        val raw = intent.getStringExtra(Notifier.EXTRA_OPEN) ?: return
         intent.removeExtra(Notifier.EXTRA_OPEN)
+        // 01.01 активность открыта наружу: экстру мог подложить кто угодно. Разбираем как JSON и сериализуем заново —
+        // валидный JSON это безопасный JS-литерал с экранированными строками; мусор не подставляем
+        val what = try { org.json.JSONObject(raw).toString() } catch (_: Throwable) { return }
         val w = wv ?: return
         val js = "(function(){try{return !!(window.__pulseOpenNotif&&window.__pulseOpenNotif($what))}catch(e){return false}})()"
         var done = false
