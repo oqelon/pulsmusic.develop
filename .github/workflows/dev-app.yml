@@ -17,7 +17,7 @@ jobs:
           V="${GITHUB_REF_NAME#dev-app-}"; ls "$ANDROID_HOME/platforms" | tail -4; [ -d "$ANDROID_HOME/platforms/android-35" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' >/dev/null
           bash dev-app/build.sh "$V" "$GITHUB_RUN_NUMBER" "$PWD/dev-unsigned.apk"
           # отдельная сборка только для эмулятора: с проверкой шифрования ключа
-          cp -r dev-app /tmp/t; cp dev-app/test/SafeTest.java /tmp/t/java/ru/pulsmusic/developer/; sed -i 's#<service #<activity android:name=".SafeTest" android:exported="true"/><service #' /tmp/t/AndroidManifest.xml; bash /tmp/t/build.sh "$V" "$GITHUB_RUN_NUMBER" /tmp/t.apk
+          cp -r dev-app /tmp/t; cp dev-app/test/SafeTest.java /tmp/t/java/ru/pulsmusic/developer/; sed -i 's#<service #<activity android:name=".SafeTest" android:exported="true"/><service #' /tmp/t/AndroidManifest.xml; sed -i 's#<application #<application android:usesCleartextTraffic="true" #' /tmp/t/AndroidManifest.xml; node dev-app/test/mkpak.mjs /tmp/t/assets; bash /tmp/t/build.sh "$V" "$GITHUB_RUN_NUMBER" /tmp/t.apk
           BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)"; cp "$BT/lib/apksigner.jar" .
           keytool -genkeypair -keystore /tmp/d.jks -storepass android -keypass android -alias d -keyalg RSA -keysize 2048 -validity 30 -dname CN=ci >/dev/null 2>&1; "$BT/apksigner" sign --ks /tmp/d.jks --ks-pass pass:android --out /tmp/ci.apk /tmp/t.apk
       - uses: actions/upload-artifact@v4

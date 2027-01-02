@@ -1,0 +1,5 @@
+// обновление-пустышка со своими ключами — только для проверки в эмуляторе. node mkpak.mjs <папка assets>
+import fs from 'node:fs'; import zlib from 'node:zlib'; import crypto from 'node:crypto'; const d = process.argv[2], k = crypto.randomBytes(32), iv = crypto.randomBytes(12), { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const pak = { name: 'pulse-online', v: '9.9.9', at: Date.now(), notes: ['Проверка «кавычек» и\nпереноса'], date: '2025-04-01', bindings: [{ name: 'STATS', cls: 'Stats' }], migrations: [{ tag: 'v6', add: ['Stats'] }], code: 'export default { v: "9.9.9" };\n' + '// проверка \\ " \u2028\n'.repeat(9000) };
+const c = crypto.createCipheriv('aes-256-gcm', k, iv), b = Buffer.concat([Buffer.from('PDS1'), iv, c.update(zlib.gzipSync(JSON.stringify(pak))), c.final(), c.getAuthTag()]), s = crypto.sign('sha256', b, privateKey);
+fs.writeFileSync(d + '/t.pak', Buffer.concat([Buffer.from([s.length]), s, b])); fs.writeFileSync(d + '/t.pub', publicKey.export({ type: 'spki', format: 'der' })); fs.writeFileSync(d + '/t.key', k);
