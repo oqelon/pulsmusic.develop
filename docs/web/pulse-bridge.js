@@ -1,4 +1,4 @@
-window.__PULSE_WEB_VER__ = "0.90.17";
+window.__PULSE_WEB_VER__ = "0.90.18";
 // Маленькая замена того, что yandex.js брал из Node.js, — чтобы тот же самый файл работал в окне Tauri без изменений:
 //  • crypto: createHash('md5') (подпись ссылки на MP3) и createHmac('sha256', ключ) (подпись get-file-info и текста);
 //    обе — синхронные, как в Node, на чистом JavaScript (в браузерном WebCrypto нет MD5 и нет синхронных вызовов);
@@ -106,6 +106,7 @@ const clean = (t) => {
 // токен уходит только на серверы Яндекса — даже если какой-то ответ подсунет ссылку на чужой сайт
 const yandexHost = (u) => { try { const h = new URL(u).hostname; return /(^|\.)yandex\.(net|ru|com)$/.test(h); } catch { return false; } };
 const tidy = (v) => { if (!v || typeof v !== "object") return v; if (Array.isArray(v)) return v.filter((x) => x != null).map(tidy); for (const k in v) v[k] = tidy(v[k]); return v; };
+const vlink = (u) => { u = String(u || '').trim(); if (!u) return ''; if (u.startsWith('//')) u = 'https:' + u; else if (!/^[a-z]+:/i.test(u)) u = 'https://' + u; return u.replace(/^http:/i, 'https:').replace(/^(?!https:).*$/i, ''); };
 async function raw(path, token, opt = {}) {
   if (token && path.startsWith('http') && !yandexHost(path)) token = '';
   const headers = { ...HEAD };
@@ -245,7 +246,7 @@ const api = {
       const d = a0.description;
       info.description = (d && (d.text || d)) || '';
       if (typeof info.description !== 'string') info.description = '';
-      info.counts = a0.counts || {};
+      info.counts = a0.counts || {}; info.video = vlink(bi.backgroundVideoUrl || a0.backgroundVideoUrl || (a0.cover && a0.cover.videoUrl));
       info.countries = a0.countries || [];
       // настоящая статистика Яндекс Музыки (brief-info): слушатели за месяц и их прирост, лайки исполнителя,
       // число треков и альбомов во всём каталоге (а не только загруженных 50)

@@ -5,7 +5,7 @@
 //  • страница (index.html) — сначала из сети (новая версия видна сразу), без сети — сохранённая;
 //  • файлы интерфейса с ?v=<версия> — из сохранённых: их адрес меняется с каждой версией;
 //  • новая версия ставится в фоне и включается по команде страницы ('skip') — когда не играет музыка (boot.js).
-var V = '481b96381a06';
+var V = '8a2c72546b6d';
 var CACHE = 'pulse-web-' + V;
 var CORE = ['./', 'index.html', 'app.css?v=' + V, 'app.js?v=' + V, 'pulse-bridge.js?v=' + V, 'boot.js?v=' + V, 'manifest.webmanifest',
   'launch/launch.js', 'launch/mark.bin', 'launch/short.mp3', 'launch/drop2.mp3',   // заставка: без них она секунду ждала сеть на чёрном экране
